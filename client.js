@@ -136,19 +136,6 @@ window.__ModuleLoader__.load({
         outline: 2px solid var(--dsw-alias-brand-primary);
         outline-offset: 2px;
       }
-      .dhu-chip-warn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
-        color: var(--dsw-alias-state-warn-primary);
-        font-size: 10px;
-        font-weight: 700;
-        line-height: 1;
-      }
       .dhu-tip {
         position: fixed;
         width: 304px;
@@ -964,9 +951,6 @@ window.__ModuleLoader__.load({
             },
             h('span', { className: 'dhu-dot', 'aria-hidden': true }),
             h('span', null, peak ? t('token.peak') : t('token.off')),
-            probe.status === 'changed'
-              ? h('span', { className: 'dhu-chip-warn', 'aria-hidden': true }, '!')
-              : null,
           );
         }
 

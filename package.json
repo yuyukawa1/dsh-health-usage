@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-health-usage",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Healthy usage breaks: tracks daily DSH time, reminds you to rest after 3 hours, and shows DeepSeek peak/off-peak pricing in the session header with a hover card and a quarterly official-rule check.",
   "repository": {
