@@ -139,6 +139,15 @@ function makeHarness(initialState) {
 
   const registrations = new Map();
   const effects = [];
+  /* The peak chip reads the Session provider through ctx.modelDirectories. */
+  const model = { provider: 'deepseek-official' };
+  const directory = {
+    store: {
+      getSnapshot: () => ({ current: { provider: model.provider, model: 'deepseek-flash' } }),
+      subscribe: () => () => {},
+    },
+  };
+  const modelDirectories = { directoryFor: () => directory };
   const locale = {
     revisions: 0,
     register() {
@@ -156,13 +165,18 @@ function makeHarness(initialState) {
   };
   const ctx = {
     locale,
+    get(name) {
+      return name === 'modelDirectories' ? modelDirectories : undefined;
+    },
     slots: {
       inject(_name, callback) {
         callback();
         return () => {};
       },
       register(meta, component) {
-        registrations.set(meta.name + '::' + meta.id, component);
+        const wrapped = (props = {}) =>
+          component({ ...(meta.inject ? meta.inject(props.sessionId) : {}), ...props });
+        registrations.set(meta.name + '::' + meta.id, wrapped);
         return () => {};
       },
     },
@@ -210,7 +224,7 @@ function makeHarness(initialState) {
     }
   }
 
-  return { clock, document, storage, read, tick, component, buttons, texts, effects };
+  return { clock, document, storage, read, tick, component, buttons, texts, effects, model };
 }
 function scenario(title, run) {
   console.log('\n# ' + title);
@@ -309,6 +323,27 @@ scenario('token chip follows the Beijing peak schedule', () => {
 
   h.clock.now = bj(2026, 11, 16, 18, 0);
   check('18:00 is off-peak', chip().props.className.includes('dhu-chip--off'));
+});
+
+scenario('token chip only appears on DeepSeek providers', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
+  h.clock.now = bj(2026, 11, 16, 9, 30);
+
+  h.model.provider = 'deepseek-official';
+  check('deepseek-official shows the chip', chip() !== null);
+
+  h.model.provider = 'deepseek-account';
+  check('deepseek-account shows the chip', chip() !== null);
+
+  h.model.provider = 'openai';
+  check('openai hides the chip', chip() === null);
+
+  h.model.provider = 'pi-ai';
+  check('pi-ai hides the chip', chip() === null);
+
+  h.model.provider = 'deepseek-official';
+  check('switching back restores the chip', chip() !== null);
 });
 
 scenario('token tooltip stays out of the tree until hovered', () => {

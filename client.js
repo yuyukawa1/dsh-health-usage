@@ -902,11 +902,37 @@ window.__ModuleLoader__.load({
           );
         }
 
-        function TokenPeakChip() {
+        /** DeepSeek official provider ids: deepseek-official (API key) and deepseek-account. */
+        function isDeepSeekProvider(provider) {
+          return typeof provider === 'string' && provider.toLowerCase().indexOf('deepseek') === 0;
+        }
+
+        /** Follow the Session's live model selection; null until the provider is known. */
+        function useModelSelection(directory) {
+          const [selection, setSelection] = React.useState(() =>
+            directory === undefined ? null : directory.store.getSnapshot().current,
+          );
+
+          React.useEffect(() => {
+            if (directory === undefined) return undefined;
+            const store = directory.store;
+            const sync = () => setSelection(store.getSnapshot().current);
+            sync();
+            const dispose = store.subscribe(sync);
+            return typeof dispose === 'function' ? dispose : undefined;
+          }, [directory]);
+
+          return selection;
+        }
+
+        function TokenPeakChip(props) {
           useLocaleRevision(locale);
           const now = useNow(30 * 1000);
           const probe = useProbeSnapshot(probeStore);
+          const directory = typeof props.loadDirectory === 'function' ? props.loadDirectory() : undefined;
+          const selection = useModelSelection(directory);
           const t = locale.bind(NS);
+          const deepseek = isDeepSeekProvider(selection && selection.provider);
           const peak = isPeakAt(now, probe.holidays);
           const change = nextPeakChange(now, probe.holidays);
           const eta = formatMinutes(Math.max(1, Math.round((change - now) / 60000)), t);
@@ -922,6 +948,9 @@ window.__ModuleLoader__.load({
           };
 
           React.useEffect(() => () => tipStore.hide(), []);
+
+          /* DeepSeek-only pricing surface: other providers see no chip at all. */
+          if (!deepseek) return null;
 
           return h(
             'div',
@@ -1075,7 +1104,25 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('conversation.session.header.utilities', () =>
           ctx.slots.register(
-            { name: 'conversation.session.header.utilities', id: 'health-usage.token', order: 21 },
+            {
+              name: 'conversation.session.header.utilities',
+              id: 'health-usage.token',
+              order: 21,
+              /* The provider decides whether a DeepSeek-price chip applies at all.
+                 The model service may still be mounting when this seat renders, so
+                 resolve it lazily instead of freezing an initial lookup. */
+              inject: (sessionId) => ({
+                loadDirectory: () => {
+                  try {
+                    const models = ctx.get('modelDirectories');
+                    if (models === undefined) return undefined;
+                    return models.directoryFor(sessionId);
+                  } catch (error) {
+                    return undefined;
+                  }
+                },
+              }),
+            },
             TokenPeakChip,
           ),
         );
