@@ -19,8 +19,14 @@ window.__ModuleLoader__.load({
     const PACKAGE = '@local/dsh-health-usage';
     const NS = 'health-usage';
     const STORAGE_KEY = PACKAGE + '/state/v1';
+    const SETTINGS_KEY = PACKAGE + '/settings/v1';
 
-    const LIMIT_MINUTES = 180;
+    /* User switches and the daily limit. The defaults keep the 3-hour rule the
+       plugin shipped with; the settings page below writes only this record. */
+    const DEFAULT_SETTINGS = { timerEnabled: true, chipEnabled: true, limitMinutes: 180 };
+    const LIMIT_MIN_MINUTES = 30;
+    const LIMIT_MAX_MINUTES = 720;
+
     const SNOOZE_MINUTES = 10;
     const TICK_MS = 5000;
     const IDLE_MS = 30 * 60 * 1000;
@@ -295,6 +301,81 @@ window.__ModuleLoader__.load({
         outline: 2px solid var(--dsw-alias-brand-primary);
         outline-offset: 2px;
       }
+      .dhu-settings {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 560px;
+        padding: 4px 0;
+      }
+      .dhu-settings-desc {
+        font-size: 12px;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .dhu-settings-card {
+        background: var(--dsw-alias-bg-layer-1);
+        border: 1px solid var(--dsw-alias-border-l2);
+        border-radius: 10px;
+        padding: 0 14px;
+      }
+      .dhu-setting-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 13px 0;
+        border-bottom: 1px solid var(--dsw-alias-border-l1);
+      }
+      .dhu-setting-row:last-child {
+        border-bottom: none;
+      }
+      .dhu-setting-copy {
+        min-width: 0;
+      }
+      .dhu-setting-title {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--dsw-alias-label-primary);
+      }
+      .dhu-setting-hint {
+        margin-top: 3px;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .dhu-check {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        accent-color: var(--dsw-alias-brand-primary);
+        cursor: pointer;
+      }
+      .dhu-limit {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+      }
+      .dhu-number {
+        width: 72px;
+        height: 28px;
+        box-sizing: border-box;
+        padding: 0 8px;
+        border-radius: 6px;
+        border: 1px solid var(--dsw-alias-border-l2);
+        background: var(--dsw-alias-bg-layer-2);
+        color: var(--dsw-alias-label-primary);
+        font-size: 13px;
+        text-align: right;
+      }
+      .dhu-number:focus-visible {
+        outline: 2px solid var(--dsw-alias-brand-primary);
+        outline-offset: 1px;
+      }
+      .dhu-unit {
+        font-size: 12px;
+        color: var(--dsw-alias-label-secondary);
+      }
       @media (prefers-reduced-motion: reduce) {
         .dhu-card { animation: none; }
       }
@@ -312,6 +393,15 @@ window.__ModuleLoader__.load({
       'reminder.body': '今天已在 DSH 中累计使用 {duration}，超过 {limit} 的每日上限。起身走一走、看看远处，让眼睛和肩颈松一松。',
       'reminder.snooze': '10 分钟后再提醒',
       'reminder.dismiss': '今天不再提醒',
+      'settings.section': '健康使用',
+      'settings.today': '今日已用 {duration}，数据只保存在当前浏览器。',
+      'settings.timerTitle': '每日计时与休息提醒',
+      'settings.timerHint': '只在 DSH 窗口可见且聚焦时计时；达到上限后弹出休息提醒。',
+      'settings.limitTitle': '每日上限',
+      'settings.limitHint': '到达后提醒休息，可设 30–720 分钟（默认 3 小时）。',
+      'settings.chipTitle': 'API 峰时胶囊',
+      'settings.chipHint': '在会话标题栏显示 DeepSeek 当前峰谷价格状态，仅限 DeepSeek 会话。',
+      'settings.minutes': '分钟',
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
       'duration.m': '{minutes} 分钟',
@@ -348,6 +438,15 @@ window.__ModuleLoader__.load({
       'reminder.body': "You've been in DSH for {duration} today, past the {limit} daily limit. Stand up, look into the distance, and let your eyes and shoulders relax.",
       'reminder.snooze': 'Remind me in 10 min',
       'reminder.dismiss': "Don't remind me today",
+      'settings.section': 'Healthy usage',
+      'settings.today': 'Used {duration} today. Stored only in this browser.',
+      'settings.timerTitle': 'Daily timer and rest reminders',
+      'settings.timerHint': 'Counts only while the DSH window is visible and focused. A rest reminder appears at the daily limit.',
+      'settings.limitTitle': 'Daily limit',
+      'settings.limitHint': 'Reminds you to rest when reached. 30–720 minutes (3 hours by default).',
+      'settings.chipTitle': 'API peak chip',
+      'settings.chipHint': 'Shows the live DeepSeek peak/off-peak status in the session header. DeepSeek sessions only.',
+      'settings.minutes': 'min',
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
       'duration.m': '{minutes}m',
@@ -414,6 +513,67 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function clampLimit(value) {
+      const stepped = Math.round(value / 5) * 5;
+      return Math.min(LIMIT_MAX_MINUTES, Math.max(LIMIT_MIN_MINUTES, stepped));
+    }
+
+    function readSettings() {
+      try {
+        const raw = window.localStorage.getItem(SETTINGS_KEY);
+        if (!raw) return { ...DEFAULT_SETTINGS };
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
+        const limit = Number(parsed.limitMinutes);
+        return {
+          timerEnabled: parsed.timerEnabled !== false,
+          chipEnabled: parsed.chipEnabled !== false,
+          limitMinutes: Number.isFinite(limit) && limit > 0 ? clampLimit(limit) : DEFAULT_SETTINGS.limitMinutes,
+        };
+      } catch (error) {
+        return { ...DEFAULT_SETTINGS };
+      }
+    }
+
+    function createSettingsStore() {
+      let state = readSettings();
+      const listeners = new Set();
+
+      function persist() {
+        try {
+          window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(state));
+        } catch (error) {
+          /* Settings still apply for this page when storage is unavailable. */
+        }
+      }
+
+      return {
+        getSnapshot: () => state,
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+        set(patch) {
+          const next = { ...state, ...patch };
+          next.timerEnabled = next.timerEnabled !== false;
+          next.chipEnabled = next.chipEnabled !== false;
+          next.limitMinutes = clampLimit(Number(next.limitMinutes) || DEFAULT_SETTINGS.limitMinutes);
+          if (
+            next.timerEnabled === state.timerEnabled &&
+            next.chipEnabled === state.chipEnabled &&
+            next.limitMinutes === state.limitMinutes
+          ) {
+            return;
+          }
+          state = next;
+          persist();
+          for (const listener of Array.from(listeners)) listener();
+        },
+      };
+    }
+
     function formatMinutes(totalMinutes, t) {
       const safeMinutes = Math.max(0, Math.floor(totalMinutes));
       const hours = Math.floor(safeMinutes / 60);
@@ -470,19 +630,22 @@ window.__ModuleLoader__.load({
       return 0;
     }
 
-    function createStore() {
-      const limitSec = LIMIT_MINUTES * 60;
+    function createStore(settingsStore) {
       let state = readState();
       let lastInputAt = Date.now();
       let lastTickAt = Date.now();
       const listeners = new Set();
 
       function snapshotOf(current) {
+        const settings = settingsStore.getSnapshot();
+        const limitMinutes = settings.limitMinutes;
+        const limitSec = limitMinutes * 60;
         return {
           usedSec: current.usedSec,
           limitSec,
-          limitMinutes: LIMIT_MINUTES,
+          limitMinutes,
           reminderVisible:
+            settings.timerEnabled &&
             current.usedSec >= limitSec &&
             current.dismissed !== true &&
             Date.now() >= current.snoozedUntil,
@@ -501,7 +664,11 @@ window.__ModuleLoader__.load({
           if (persist) writeState(state);
         }
         const computed = snapshotOf(state);
-        if (computed.usedSec === snapshot.usedSec && computed.reminderVisible === snapshot.reminderVisible) {
+        if (
+          computed.usedSec === snapshot.usedSec &&
+          computed.limitSec === snapshot.limitSec &&
+          computed.reminderVisible === snapshot.reminderVisible
+        ) {
           return;
         }
         snapshot = computed;
@@ -523,7 +690,7 @@ window.__ModuleLoader__.load({
         lastTickAt = now;
         const day = todayKey();
         const base = state.day === day ? state : freshState(day);
-        const active = isActive(now);
+        const active = settingsStore.getSnapshot().timerEnabled && isActive(now);
         const next = active ? { ...base, usedSec: base.usedSec + elapsedSec } : base;
         sync(next, active || next !== state);
       }
@@ -556,10 +723,25 @@ window.__ModuleLoader__.load({
         document.addEventListener('visibilitychange', onVisibility);
         window.addEventListener('focus', markInput);
         window.addEventListener('pagehide', onPageHide);
+        /* Settings are live: a new limit or a switched-off timer applies without
+           reloading the page. */
+        const refresh = () => {
+          const computed = snapshotOf(state);
+          if (
+            computed.limitSec === snapshot.limitSec &&
+            computed.reminderVisible === snapshot.reminderVisible
+          ) {
+            return;
+          }
+          snapshot = computed;
+          notify();
+        };
+        const disposeSettings = settingsStore.subscribe(refresh);
         const interval = window.setInterval(tick, TICK_MS);
         tick();
         return () => {
           window.clearInterval(interval);
+          if (typeof disposeSettings === 'function') disposeSettings();
           for (const event of events) {
             window.removeEventListener(event, markInput, { capture: true });
           }
@@ -770,7 +952,8 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale'],
       apply(ctx) {
         const locale = ctx.locale;
-        const store = createStore();
+        const settingsStore = createSettingsStore();
+        const store = createStore(settingsStore);
         const probeStore = createProbeStore();
         const tipStore = createTipStore();
 
@@ -793,8 +976,10 @@ window.__ModuleLoader__.load({
 
         function UsagePill() {
           const snapshot = useStoreSnapshot(store);
+          const settings = useStoreSnapshot(settingsStore);
           useLocaleRevision(locale);
           const t = locale.bind(NS);
+          if (!settings.timerEnabled) return null;
 
           const usedMinutes = Math.floor(snapshot.usedSec / 60);
           const duration = formatMinutes(usedMinutes, t);
@@ -848,8 +1033,9 @@ window.__ModuleLoader__.load({
 
         function RestReminder() {
           const snapshot = useStoreSnapshot(store);
+          const settings = useStoreSnapshot(settingsStore);
           useLocaleRevision(locale);
-          if (!snapshot.reminderVisible) return null;
+          if (!settings.timerEnabled || !snapshot.reminderVisible) return null;
           const t = locale.bind(NS);
           const duration = formatMinutes(Math.floor(snapshot.usedSec / 60), t);
           const limit = formatMinutes(snapshot.limitMinutes, t);
@@ -902,6 +1088,111 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function SettingsPage() {
+          useLocaleRevision(locale);
+          const settings = useStoreSnapshot(settingsStore);
+          const snapshot = useStoreSnapshot(store);
+          const t = locale.bind(NS);
+          const [draft, setDraft] = React.useState(() => String(settings.limitMinutes));
+
+          React.useEffect(() => {
+            setDraft(String(settings.limitMinutes));
+          }, [settings.limitMinutes]);
+
+          const commitLimit = (raw) => {
+            const value = Number(raw);
+            if (!Number.isFinite(value)) {
+              setDraft(String(settings.limitMinutes));
+              return;
+            }
+            const limit = clampLimit(value);
+            setDraft(String(limit));
+            settingsStore.set({ limitMinutes: limit });
+          };
+
+          const usedMinutes = Math.floor(snapshot.usedSec / 60);
+
+          return h(
+            'div',
+            { className: 'dhu-settings' },
+            h(
+              'div',
+              { className: 'dhu-settings-desc' },
+              t('settings.today', { duration: formatMinutes(usedMinutes, t) }),
+            ),
+            h(
+              'div',
+              { className: 'dhu-settings-card' },
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.timerTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.timerHint')),
+                ),
+                h('input', {
+                  type: 'checkbox',
+                  className: 'dhu-check',
+                  checked: settings.timerEnabled,
+                  'aria-label': t('settings.timerTitle'),
+                  onChange: (event) => settingsStore.set({ timerEnabled: event.target.checked }),
+                }),
+              ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.limitTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.limitHint')),
+                ),
+                h(
+                  'div',
+                  { className: 'dhu-limit' },
+                  h('input', {
+                    type: 'number',
+                    className: 'dhu-number',
+                    min: LIMIT_MIN_MINUTES,
+                    max: LIMIT_MAX_MINUTES,
+                    step: 5,
+                    value: draft,
+                    'aria-label': t('settings.limitTitle'),
+                    onChange: (event) => setDraft(event.target.value),
+                    onBlur: (event) => commitLimit(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitLimit(event.currentTarget.value);
+                      }
+                    },
+                  }),
+                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.chipTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.chipHint')),
+                ),
+                h('input', {
+                  type: 'checkbox',
+                  className: 'dhu-check',
+                  checked: settings.chipEnabled,
+                  'aria-label': t('settings.chipTitle'),
+                  onChange: (event) => settingsStore.set({ chipEnabled: event.target.checked }),
+                }),
+              ),
+            ),
+          );
+        }
+
         /** DeepSeek official provider ids: deepseek-official (API key) and deepseek-account. */
         function isDeepSeekProvider(provider) {
           return typeof provider === 'string' && provider.toLowerCase().indexOf('deepseek') === 0;
@@ -929,6 +1220,7 @@ window.__ModuleLoader__.load({
           useLocaleRevision(locale);
           const now = useNow(30 * 1000);
           const probe = useProbeSnapshot(probeStore);
+          const settings = useStoreSnapshot(settingsStore);
           const directory = typeof props.loadDirectory === 'function' ? props.loadDirectory() : undefined;
           const selection = useModelSelection(directory);
           const t = locale.bind(NS);
@@ -949,8 +1241,9 @@ window.__ModuleLoader__.load({
 
           React.useEffect(() => () => tipStore.hide(), []);
 
-          /* DeepSeek-only pricing surface: other providers see no chip at all. */
-          if (!deepseek) return null;
+          /* DeepSeek-only pricing surface: other providers see no chip at all,
+             and the settings page can switch it off entirely. */
+          if (!settings.chipEnabled || !deepseek) return null;
 
           return h(
             'div',
@@ -984,7 +1277,9 @@ window.__ModuleLoader__.load({
         }
 
         function TokenTip() {
+          const settings = useStoreSnapshot(settingsStore);
           const rect = useTipRect(tipStore);
+          if (!settings.chipEnabled) return null;
           return rect ? h(TokenTipPanel, { rect }) : null;
         }
 
@@ -1124,6 +1419,19 @@ window.__ModuleLoader__.load({
               }),
             },
             TokenPeakChip,
+          ),
+        );
+
+        /* The two switches and the daily limit live in Settings. */
+        ctx.slots.inject('settings.section', () =>
+          ctx.slots.register(
+            {
+              name: 'settings.section',
+              id: 'health-usage',
+              order: 45,
+              label: () => locale.bind(NS)('settings.section'),
+            },
+            SettingsPage,
           ),
         );
 

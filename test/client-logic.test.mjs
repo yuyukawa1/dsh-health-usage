@@ -352,5 +352,61 @@ scenario('token tooltip stays out of the tree until hovered', () => {
   check('tooltip renders nothing without a hovered rect', tip() === null);
 });
 
+scenario('settings switch the two surfaces and change the daily limit', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 3600, snoozedUntil: 0, dismissed: false });
+  const pill = h.component('conversation.session.header.utilities', 'health-usage');
+  const reminder = h.component('shell.overlay', 'health-usage');
+  const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
+  const settingsPage = h.component('settings.section', 'health-usage');
+
+  h.clock.now = bj(2026, 11, 16, 9, 30);
+  h.tick();
+
+  function inputs(tree) {
+    const found = [];
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'input') found.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(tree);
+    return found;
+  }
+
+  check('settings page renders', settingsPage() !== null);
+  const first = settingsPage();
+  check('settings page shows today usage', h.texts(first).some((text) => text.startsWith('settings.today')), h.texts(first));
+  const fields = inputs(first);
+  const boxes = fields.filter((field) => field.props.type === 'checkbox');
+  const number = fields.find((field) => field.props.type === 'number');
+  check('two switches and one limit field', boxes.length === 2 && number !== undefined, fields.length);
+  check('timer is on by default', boxes[0].props.checked === true);
+  check('chip is on by default', boxes[1].props.checked === true);
+  check('the limit defaults to 180 minutes', number.props.value === '180');
+
+  const tip = h.component('shell.overlay', 'health-usage.token-tip');
+  check('under the default limit nothing reminds', reminder() === null);
+
+  boxes[0].props.onChange({ target: { checked: false } });
+  check('switching the timer off hides the pill', pill() === null);
+  check('switching the timer off hides the reminder', reminder() === null);
+
+  const second = inputs(settingsPage());
+  second.filter((field) => field.props.type === 'checkbox')[0].props.onChange({ target: { checked: true } });
+  check('switching the timer back on restores the pill', pill() !== null);
+
+  inputs(settingsPage())
+    .find((field) => field.props.type === 'number')
+    .props.onBlur({ target: { value: '60' } });
+  check('a one-hour limit brings the reminder up', reminder() !== null);
+  check('the pill follows the new limit', pill().props.className.includes('dhu-pill--over'));
+
+  inputs(settingsPage())
+    .filter((field) => field.props.type === 'checkbox')[1]
+    .props.onChange({ target: { checked: false } });
+  check('switching the chip off hides it', chip() === null);
+  check('switching the chip off hides the tooltip', tip() === null);
+});
+
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
 process.exitCode = failures === 0 ? 0 : 1;
