@@ -28,7 +28,6 @@ window.__ModuleLoader__.load({
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
 
-    const SNOOZE_MINUTES = 10;
     /* One nudge per hour of use before the daily limit, then one every twenty
        minutes once the limit is exceeded. */
     const PRE_REMINDER_MINUTES = 60;
@@ -398,7 +397,7 @@ window.__ModuleLoader__.load({
       'reminder.body': '今天已在 DSH 中累计使用 {duration}，超过 {limit} 的每日上限。起身走一走、看看远处，让眼睛和肩颈松一松。',
       'reminder.titlePre': '起来活动一下',
       'reminder.bodyPre': '今天已在 DSH 中累计使用 {duration}。起身走一走、看看远处，让眼睛和肩颈松一松。',
-      'reminder.snooze': '10 分钟后再提醒',
+      'reminder.ack': '知道了',
       'reminder.dismiss': '今天不再提醒',
       'settings.section': '健康使用',
       'settings.today': '今日已用 {duration}，数据只保存在当前浏览器。',
@@ -445,7 +444,7 @@ window.__ModuleLoader__.load({
       'reminder.body': "You've been in DSH for {duration} today, past the {limit} daily limit. Stand up, look into the distance, and let your eyes and shoulders relax.",
       'reminder.titlePre': 'Take a short break',
       'reminder.bodyPre': "You've used DSH for {duration} today. Stand up, look into the distance, and let your eyes and shoulders relax.",
-      'reminder.snooze': 'Remind me in 10 min',
+      'reminder.ack': 'Got it',
       'reminder.dismiss': "Don't remind me today",
       'settings.section': 'Healthy usage',
       'settings.today': 'Used {duration} today. Stored only in this browser.',
@@ -491,7 +490,7 @@ window.__ModuleLoader__.load({
     }
 
     function freshState(day) {
-      return { day, usedSec: 0, snoozedUntil: 0, dismissed: false, ackedThroughSec: 0 };
+      return { day, usedSec: 0, dismissed: false, ackedThroughSec: 0 };
     }
 
     function readState() {
@@ -502,12 +501,10 @@ window.__ModuleLoader__.load({
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return fallback;
         const usedSec = Number(parsed.usedSec);
-        const snoozedUntil = Number(parsed.snoozedUntil);
         const ackedThroughSec = Number(parsed.ackedThroughSec);
         return {
           day: typeof parsed.day === 'string' ? parsed.day : fallback.day,
           usedSec: Number.isFinite(usedSec) && usedSec > 0 ? Math.min(usedSec, 24 * 3600) : 0,
-          snoozedUntil: Number.isFinite(snoozedUntil) && snoozedUntil > 0 ? snoozedUntil : 0,
           dismissed: parsed.dismissed === true,
           ackedThroughSec:
             Number.isFinite(ackedThroughSec) && ackedThroughSec > 0
@@ -677,8 +674,7 @@ window.__ModuleLoader__.load({
             settings.timerEnabled &&
             thresholdSec > 0 &&
             thresholdSec > current.ackedThroughSec &&
-            current.dismissed !== true &&
-            Date.now() >= current.snoozedUntil,
+            current.dismissed !== true,
         };
       }
 
@@ -725,17 +721,17 @@ window.__ModuleLoader__.load({
         sync(next, active || next !== state);
       }
 
-      function snooze() {
+      function acknowledge() {
         const day = todayKey();
         const base = state.day === day ? state : freshState(day);
         const limitSec = settingsStore.getSnapshot().limitMinutes * 60;
         const thresholdSec = reminderThresholdSec(base.usedSec, limitSec);
+        /* Close this tier only; the next hour (or twenty minutes once the limit
+           is exceeded) brings the reminder back on its own. */
         sync(
           {
             ...base,
             ackedThroughSec: Math.max(base.ackedThroughSec, thresholdSec),
-            snoozedUntil: Date.now() + SNOOZE_MINUTES * 60 * 1000,
-            dismissed: false,
           },
           true,
         );
@@ -744,7 +740,7 @@ window.__ModuleLoader__.load({
       function dismissToday() {
         const day = todayKey();
         const base = state.day === day ? state : freshState(day);
-        sync({ ...base, dismissed: true, snoozedUntil: 0 }, true);
+        sync({ ...base, dismissed: true }, true);
       }
 
       function start() {
@@ -800,7 +796,7 @@ window.__ModuleLoader__.load({
           };
         },
         start,
-        snooze,
+        acknowledge,
         dismissToday,
       };
     }
@@ -1115,9 +1111,9 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'dhu-btn dhu-btn--primary',
-                  onClick: () => store.snooze(),
+                  onClick: () => store.acknowledge(),
                 },
-                t('reminder.snooze'),
+                t('reminder.ack'),
               ),
               h(
                 'button',

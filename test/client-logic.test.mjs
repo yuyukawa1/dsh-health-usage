@@ -232,7 +232,7 @@ function scenario(title, run) {
 }
 
 scenario('counting only while visible, focused, and recently active', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const pill = h.component('conversation.session.header.utilities', 'health-usage');
 
   h.tick(3);
@@ -257,14 +257,14 @@ scenario('counting only while visible, focused, and recently active', () => {
 });
 
 scenario('daily rollover resets the counter', () => {
-  const h = makeHarness({ day: '2000-01-01', usedSec: 5000, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: '2000-01-01', usedSec: 5000, dismissed: false });
   check('old day resets to 0', h.read().usedSec === 0 && h.read().day === todayKey(), h.read());
   h.tick();
   check('counting resumes on the new day', h.read().usedSec === 5, h.read());
 });
 
-scenario('crossing the limit shows the reminder and hides after snooze', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 10800 - 5, snoozedUntil: 0, dismissed: false });
+scenario('crossing the limit shows the reminder and hides after acknowledging', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 10800 - 5, dismissed: false });
   const reminder = h.component('shell.overlay', 'health-usage');
   h.tick();
   check('counter crossed the limit', h.read().usedSec === 10800, h.read());
@@ -273,11 +273,11 @@ scenario('crossing the limit shows the reminder and hides after snooze', () => {
   check('reminder card renders', tree !== null && tree.props.className === 'dhu-card', tree);
   check('card exposes both actions', h.buttons(tree).length === 2, h.buttons(tree).length);
 
-  const [snooze, dismiss] = h.buttons(tree);
-  check('first action snoozes', h.texts(snooze).some((text) => text.startsWith('reminder.snooze')), h.texts(snooze));
-  snooze.props.onClick();
-  check('snooze stores a 10 minute pause', h.read().snoozedUntil - h.clock.now === 10 * 60 * 1000, h.read());
-  check('card hides while snoozed', reminder() === null);
+  const [ack, dismiss] = h.buttons(tree);
+  check('first action acknowledges', h.texts(ack).some((text) => text.startsWith('reminder.ack')), h.texts(ack));
+  ack.props.onClick();
+  check('acknowledge records the limit tier', h.read().ackedThroughSec === 10800, h.read());
+  check('card hides after acknowledging', reminder() === null);
 
   h.tick(240);
   check('card returns at the next twenty-minute mark', reminder() !== null);
@@ -292,7 +292,6 @@ scenario('hourly nudges before the limit and twenty-minute nudges after it', () 
   const pre = makeHarness({
     day: todayKey(),
     usedSec: 3600 - 5,
-    snoozedUntil: 0,
     dismissed: false,
     ackedThroughSec: 0,
   });
@@ -301,13 +300,12 @@ scenario('hourly nudges before the limit and twenty-minute nudges after it', () 
   check('hourly reminder appears at one hour', preReminder() !== null);
   check('pre-limit copy is used', pre.texts(preReminder()).includes('reminder.titlePre'), pre.texts(preReminder()));
   pre.buttons(preReminder())[0].props.onClick();
-  check('snooze hides the hourly reminder', preReminder() === null);
-  check('snooze acknowledges the one-hour mark', pre.read().ackedThroughSec === 3600, pre.read());
+  check('acknowledge hides the hourly reminder', preReminder() === null);
+  check('acknowledge marks the one-hour tier', pre.read().ackedThroughSec === 3600, pre.read());
 
   const two = makeHarness({
     day: todayKey(),
     usedSec: 7200 - 5,
-    snoozedUntil: 0,
     dismissed: false,
     ackedThroughSec: 3600,
   });
@@ -318,7 +316,6 @@ scenario('hourly nudges before the limit and twenty-minute nudges after it', () 
   const over = makeHarness({
     day: todayKey(),
     usedSec: 12000 - 5,
-    snoozedUntil: 0,
     dismissed: false,
     ackedThroughSec: 10800,
   });
@@ -329,7 +326,7 @@ scenario('hourly nudges before the limit and twenty-minute nudges after it', () 
 });
 
 scenario('token chip follows the Beijing peak schedule', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
 
   h.clock.now = bj(2026, 11, 16, 9, 30); // Monday morning
@@ -365,7 +362,7 @@ scenario('token chip follows the Beijing peak schedule', () => {
 });
 
 scenario('token chip only appears on DeepSeek providers', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
   h.clock.now = bj(2026, 11, 16, 9, 30);
 
@@ -386,13 +383,13 @@ scenario('token chip only appears on DeepSeek providers', () => {
 });
 
 scenario('token tooltip stays out of the tree until hovered', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const tip = h.component('shell.overlay', 'health-usage.token-tip');
   check('tooltip renders nothing without a hovered rect', tip() === null);
 });
 
 scenario('settings switch the two surfaces and change the daily limit', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 1800, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: todayKey(), usedSec: 1800, dismissed: false });
   const pill = h.component('conversation.session.header.utilities', 'health-usage');
   const reminder = h.component('shell.overlay', 'health-usage');
   const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
