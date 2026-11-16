@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Healthy usage reminder">
+  <circle cx="18" cy="19.5" r="10.5" fill="none" stroke="#d9e9df" stroke-width="2.6"/>
+  <path d="M18 9a10.5 10.5 0 0 1 10.1 13.4" fill="none" stroke="#2f7d55" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M18 13.6v6.2l3.6 2.2" fill="none" stroke="#2f7d55" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M23.6 8.6c.6-2.4 2.4-4 4.7-4.4.4 2.4-.7 4.6-3.1 5.4-.6.2-1.2.1-1.6-.1" fill="#7cc49a"/>
+</svg>

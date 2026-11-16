@@ -1,0 +1,269 @@
+/**
+ * Development-only smoke test for client.js outside the browser.
+ *
+ * Runs the real Client module in a vm context with a fake window/document/React
+ * so the tracking rules, the reminder state machine, and the rendered structure
+ * can be checked without a browser. Not shipped: package.json "files" omits test/.
+ *
+ * Usage: node test/client-logic.test.mjs   (or ELECTRON_RUN_AS_NODE=1 "<exe>" ...)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
+
+let failures = 0;
+function check(name, condition, detail) {
+  if (condition) {
+    console.log('  ok  ' + name);
+  } else {
+    failures += 1;
+    console.log('  FAIL ' + name + (detail === undefined ? '' : ' -> ' + JSON.stringify(detail)));
+  }
+}
+
+function todayKey(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return date.getFullYear() + '-' + month + '-' + day;
+}
+
+function makeHarness(initialState) {
+  const storage = new Map();
+  if (initialState) storage.set(STORAGE_KEY, JSON.stringify(initialState));
+
+  const clock = { now: Date.now(), interval: null, inputListeners: [] };
+  const listeners = new Map();
+
+  const windowEvents = {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+  };
+
+  class FakeDate extends Date {
+    constructor(...args) {
+      if (args.length > 0) super(...args);
+      else super(clock.now);
+    }
+    static now() {
+      return clock.now;
+    }
+  }
+
+  const document = {
+    visibilityState: 'visible',
+    hasFocus: () => true,
+    head: { appendChild() {} },
+    createElement: () => ({ dataset: {}, textContent: '', remove() {} }),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  const window = {
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
+    },
+    addEventListener: windowEvents.addEventListener,
+    removeEventListener: windowEvents.removeEventListener,
+    setInterval(fn) {
+      clock.interval = fn;
+      return 1;
+    },
+    clearInterval() {
+      clock.interval = null;
+    },
+    focus() {},
+  };
+
+  let loaded = null;
+  window.__ModuleLoader__ = {
+    load(definition) {
+      loaded = definition;
+    },
+  };
+
+  const React = {
+    createElement(type, props, ...children) {
+      return { type, props: props ?? {}, children };
+    },
+    useState(initial) {
+      return [typeof initial === 'function' ? initial() : initial, () => {}];
+    },
+    useEffect(fn) {
+      fn();
+    },
+  };
+
+  const context = vm.createContext({
+    window,
+    document,
+    Date: FakeDate,
+    console,
+    JSON,
+    Math,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    Error,
+    require(name) {
+      if (name === 'react') return React;
+      throw new Error('unexpected require: ' + name);
+    },
+  });
+
+  vm.runInContext(source, context, { filename: 'client.js' });
+  if (loaded === null) throw new Error('client module did not call __ModuleLoader__.load');
+
+  const registrations = new Map();
+  const effects = [];
+  const locale = {
+    revisions: 0,
+    register() {
+      return () => {};
+    },
+    bind() {
+      return (key, params) => (params ? key + '|' + JSON.stringify(params) : key);
+    },
+    getLocale() {
+      return { active: 'zh', locales: ['zh', 'en'], revision: this.revisions };
+    },
+    subscribe() {
+      return () => {};
+    },
+  };
+  const ctx = {
+    locale,
+    slots: {
+      inject(_name, callback) {
+        callback();
+        return () => {};
+      },
+      register(meta, component) {
+        registrations.set(meta.name, component);
+        return () => {};
+      },
+    },
+    effect(fn) {
+      effects.push(fn());
+    },
+  };
+
+  loaded.factory(context.require).apply(ctx);
+
+  const component = (name) => {
+    const found = registrations.get(name);
+    if (!found) throw new Error('missing registration for ' + name);
+    return found;
+  };
+
+  function buttons(node, out = []) {
+    if (!node || typeof node !== 'object') return out;
+    if (node.type === 'button') out.push(node);
+    for (const child of node.children ?? []) buttons(child, out);
+    return out;
+  }
+
+  function texts(node, out = []) {
+    if (node === null || node === undefined) return out;
+    if (typeof node === 'string' || typeof node === 'number') {
+      out.push(String(node));
+      return out;
+    }
+    for (const child of node.children ?? []) texts(child, out);
+    return out;
+  }
+
+  function read() {
+    const raw = storage.get(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  function tick(times = 1) {
+    for (let i = 0; i < times; i += 1) {
+      clock.now += 5000;
+      clock.interval();
+    }
+  }
+
+  return { clock, document, storage, read, tick, component, buttons, texts, effects };
+}
+function scenario(title, run) {
+  console.log('\n# ' + title);
+  run();
+}
+
+scenario('counting only while visible, focused, and recently active', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const pill = h.component('conversation.session.header.utilities');
+
+  h.tick(3);
+  check('3 active ticks add 15s', h.read().usedSec === 15, h.read());
+
+  h.document.hasFocus = () => false;
+  h.tick();
+  check('unfocused tick does not count', h.read().usedSec === 15, h.read());
+
+  h.document.hasFocus = () => true;
+  h.document.visibilityState = 'hidden';
+  h.tick();
+  check('hidden tick does not count', h.read().usedSec === 15, h.read());
+
+  h.document.visibilityState = 'visible';
+  h.clock.now += 31 * 60 * 1000;
+  h.tick();
+  check('idle tick does not count', h.read().usedSec === 15, h.read());
+
+  const tree = pill();
+  check('pill renders today label', h.texts(tree).some((text) => text.startsWith('pill.today')), h.texts(tree));
+});
+
+scenario('daily rollover resets the counter', () => {
+  const h = makeHarness({ day: '2000-01-01', usedSec: 5000, snoozedUntil: 0, dismissed: false });
+  check('old day resets to 0', h.read().usedSec === 0 && h.read().day === todayKey(), h.read());
+  h.tick();
+  check('counting resumes on the new day', h.read().usedSec === 5, h.read());
+});
+
+scenario('crossing the limit shows the reminder and hides after snooze', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 10800 - 5, snoozedUntil: 0, dismissed: false });
+  const reminder = h.component('shell.overlay');
+  h.tick();
+  check('counter crossed the limit', h.read().usedSec === 10800, h.read());
+
+  const tree = reminder();
+  check('reminder card renders', tree !== null && tree.props.className === 'dhu-card', tree);
+  check('card exposes both actions', h.buttons(tree).length === 2, h.buttons(tree).length);
+
+  const [snooze, dismiss] = h.buttons(tree);
+  check('first action snoozes', h.texts(snooze).some((text) => text.startsWith('reminder.snooze')), h.texts(snooze));
+  snooze.props.onClick();
+  check('snooze stores a 10 minute pause', h.read().snoozedUntil - h.clock.now === 10 * 60 * 1000, h.read());
+  check('card hides while snoozed', reminder() === null);
+
+  h.clock.now += 10 * 60 * 1000;
+  h.tick();
+  check('card returns after the snooze', reminder() !== null);
+
+  const again = h.buttons(reminder())[1];
+  again.props.onClick();
+  check('dismiss marks today as done', h.read().dismissed === true, h.read());
+  check('card hides after dismiss', reminder() === null);
+});
+
+console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
+process.exitCode = failures === 0 ? 0 : 1;
