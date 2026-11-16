@@ -11,15 +11,16 @@
  * and holiday-calendar API.
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-health-usage',
+  id: '@yuyukawa1/dsh-health-usage',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
 
-    const PACKAGE = '@local/dsh-health-usage';
+    const PACKAGE = '@yuyukawa1/dsh-health-usage';
     const NS = 'health-usage';
-    const STORAGE_KEY = PACKAGE + '/state/v1';
-    const SETTINGS_KEY = PACKAGE + '/settings/v1';
+    /* 本地存储键名沿用改名前的旧前缀，保证已有的时长与设置不丢。 */
+    const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
+    const SETTINGS_KEY = '@local/dsh-health-usage/settings/v1';
 
     /* User switches and the daily limit. The defaults keep the 3-hour rule the
        plugin shipped with; the settings page below writes only this record. */
