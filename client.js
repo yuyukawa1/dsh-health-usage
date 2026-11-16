@@ -4,9 +4,11 @@
  * Counts the time the DSH window is actually in use — visible, focused, and with
  * a recent interaction — accumulates it per local day, and shows a rest card
  * once the day passes three hours. A second, always-visible chip in the session
- * header shows whether DeepSeek currently bills at the peak or off-peak rate.
- * Everything stays in this browser profile's localStorage; nothing is sent
- * anywhere.
+ * header shows whether DeepSeek currently bills at the peak or off-peak rate,
+ * with a hover card for the rule, the countdown, and the last official check.
+ * The usage counter stays in this browser profile's localStorage; the only
+ * network traffic is the Host half's quarterly GET of the public pricing page
+ * and holiday-calendar API.
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-health-usage',
@@ -23,6 +25,12 @@ window.__ModuleLoader__.load({
     const TICK_MS = 5000;
     const IDLE_MS = 30 * 60 * 1000;
 
+    /* While the Host half checks the official pricing rule quarterly, the page
+       re-reads its verdict on mount and every six hours. */
+    const PROBE_ROUTE = '/dsh-health-usage/peak';
+    const PROBE_POLL_MS = 6 * 60 * 60 * 1000;
+    const PRICING_URL = 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing';
+
     /* DeepSeek time-of-day pricing (effective 2026-08-17): peak is Beijing time
        Monday–Friday, 09:00–12:00 and 14:00–18:00, excluding Chinese statutory
        holidays; every other moment is off-peak at half the peak price. */
@@ -34,7 +42,9 @@ window.__ModuleLoader__.load({
     /* Statutory holiday days (Beijing time) for 2026–2027, from the State
        Council notices 国办发明电〔2025〕7号 and 国办发明电〔2026〕10号. Weekends
        are off-peak on their own, so only weekday holidays need listing here.
-       Update this table when the next year's schedule is published. */
+       The Host half syncs the public calendar quarterly and the page prefers
+       that synced set; this table stays as the offline fallback and is updated
+       when the next year's schedule is published. */
     const CN_HOLIDAYS = new Set([
       '2026-01-01', '2026-01-02', '2026-01-03',
       '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19',
@@ -118,6 +128,96 @@ window.__ModuleLoader__.load({
         border-radius: 50%;
         background: currentColor;
         flex: none;
+      }
+      .dhu-chip {
+        cursor: pointer;
+      }
+      .dhu-chip:focus-visible {
+        outline: 2px solid var(--dsw-alias-brand-primary);
+        outline-offset: 2px;
+      }
+      .dhu-chip-warn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
+        color: var(--dsw-alias-state-warn-primary);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+      }
+      .dhu-tip {
+        position: fixed;
+        width: 304px;
+        box-sizing: border-box;
+        padding: 12px 14px 11px;
+        border-radius: 12px;
+        border: 1px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-layer-1);
+        color: var(--dsw-alias-label-primary);
+        font-size: 12px;
+        line-height: 1.5;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+        user-select: none;
+        animation: dhu-tip-in 0.14s ease-out;
+      }
+      @keyframes dhu-tip-in {
+        from { opacity: 0; transform: translateY(-3px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .dhu-tip--peak .dhu-tip-head {
+        color: var(--dsw-alias-state-warn-primary);
+      }
+      .dhu-tip--off .dhu-tip-head {
+        color: var(--dsw-alias-state-success-primary);
+      }
+      .dhu-tip-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+      }
+      .dhu-tip-count {
+        margin-top: 5px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--dsw-alias-label-primary);
+      }
+      .dhu-tip-sep {
+        height: 1px;
+        margin: 9px 0 7px;
+        background: var(--dsw-alias-border-l1);
+      }
+      .dhu-tip-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 2px 0;
+      }
+      .dhu-tip-key {
+        flex: none;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .dhu-tip-val {
+        color: var(--dsw-alias-label-primary);
+        text-align: right;
+      }
+      .dhu-tip-note {
+        margin-top: 7px;
+        color: var(--dsw-alias-label-secondary);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+      .dhu-tip-warn {
+        color: var(--dsw-alias-state-warn-primary);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dhu-tip { animation: none; }
       }
       .dhu-card {
         position: fixed;
@@ -232,6 +332,24 @@ window.__ModuleLoader__.load({
       'token.off': 'Token 空闲 · 5 折',
       'token.titlePeak': '当前是 DeepSeek 高峰时段，token 按全价计费（北京时间周一至周五 09:00–12:00、14:00–18:00，法定节假日除外）。距离空闲时段还有 {duration}。',
       'token.titleOff': '当前是 DeepSeek 空闲时段，token 按高峰价的 5 折计费。距离下一个高峰时段还有 {duration}。',
+      'token.shortPeak': '峰时 · 全价',
+      'token.shortOff': '空闲 · 5 折',
+      'token.tipPeakEta': '距离转为空闲还有 {duration}',
+      'token.tipOffEta': '距离转为高峰还有 {duration}',
+      'token.tipWindowsLabel': '峰时',
+      'token.tipOffLabel': '低谷',
+      'token.tipOffValue': '其余时段 · 5 折',
+      'token.tipHolidayLabel': '节假日',
+      'token.tipHolidayValue': '全天按空闲计费',
+      'token.tipTodayHoliday': '今天是{name}，全天按空闲计费',
+      'token.tipHolidayToday': '今天是法定节假日，全天按空闲计费',
+      'token.tipChecked': '规则核对 {date} · 每季度自动更新',
+      'token.tipCheckedMissing': '官网规则尚未核对',
+      'token.tipCheckFailed': '最近一次核对失败，暂用内置规则',
+      'token.tipHolidayFailed': '节假日同步失败，暂用内置 2026–2027 表',
+      'token.tipChanged': '官网时段可能已变：{windows}',
+      'token.tipChangedGeneric': '官网时段可能已变，点击胶囊查看价格页',
+      'token.openHint': '点击打开 DeepSeek 价格页',
     };
 
     const EN = {
@@ -250,6 +368,24 @@ window.__ModuleLoader__.load({
       'token.off': 'Token off-peak · half price',
       'token.titlePeak': 'DeepSeek peak hours: tokens are billed at full price (Mon–Fri 09:00–12:00 and 14:00–18:00 Beijing time, excluding Chinese public holidays). Off-peak starts in {duration}.',
       'token.titleOff': 'DeepSeek off-peak hours: tokens are billed at half the peak price. The next peak starts in {duration}.',
+      'token.shortPeak': 'Peak · full price',
+      'token.shortOff': 'Off-peak · half price',
+      'token.tipPeakEta': 'Off-peak starts in {duration}',
+      'token.tipOffEta': 'Peak starts in {duration}',
+      'token.tipWindowsLabel': 'Peak',
+      'token.tipOffLabel': 'Off-peak',
+      'token.tipOffValue': 'All other times · 50%',
+      'token.tipHolidayLabel': 'Holidays',
+      'token.tipHolidayValue': 'Off-peak all day',
+      'token.tipTodayHoliday': '{name} today: off-peak all day',
+      'token.tipHolidayToday': 'Public holiday today: off-peak all day',
+      'token.tipChecked': 'Rule checked {date} · refreshed quarterly',
+      'token.tipCheckedMissing': 'Official rule not checked yet',
+      'token.tipCheckFailed': 'Last check failed; using the built-in rule',
+      'token.tipHolidayFailed': 'Holiday sync failed; using the built-in 2026–2027 table',
+      'token.tipChanged': 'Official windows may have changed: {windows}',
+      'token.tipChangedGeneric': 'Official windows may have changed. Click the chip for the price page.',
+      'token.openHint': 'Click to open the DeepSeek pricing page',
     };
 
     function todayKey() {
@@ -319,24 +455,29 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function isPeakAt(ms) {
+    function isHolidayKey(key, extraHolidays) {
+      if (CN_HOLIDAYS.has(key)) return true;
+      return extraHolidays instanceof Set && extraHolidays.has(key);
+    }
+
+    function isPeakAt(ms, extraHolidays) {
       const parts = beijingParts(ms);
       if (parts.weekday === 0 || parts.weekday === 6) return false;
-      if (CN_HOLIDAYS.has(parts.key)) return false;
+      if (isHolidayKey(parts.key, extraHolidays)) return false;
       return PEAK_WINDOWS.some(
         ([start, end]) => parts.minutes >= start && parts.minutes < end,
       );
     }
 
-    function nextPeakChange(ms) {
-      const peak = isPeakAt(ms);
+    function nextPeakChange(ms, extraHolidays) {
+      const peak = isPeakAt(ms, extraHolidays);
       const base = beijingParts(ms);
       for (let offset = 0; offset <= 21; offset += 1) {
         for (const hour of [9, 12, 14, 18]) {
           const candidate =
             Date.UTC(base.year, base.month - 1, base.day + offset, hour) - BEIJING_OFFSET_MS;
           if (candidate <= ms) continue;
-          if (isPeakAt(candidate) !== peak) return candidate;
+          if (isPeakAt(candidate, extraHolidays) !== peak) return candidate;
         }
       }
       return 0;
@@ -481,6 +622,144 @@ window.__ModuleLoader__.load({
       return now;
     }
 
+    /* The Host half's quarterly verdict: whether the published peak window still
+       equals the built-in one, and the statutory-holiday days it synced. */
+    function createProbeStore() {
+      const initial = {
+        status: 'idle',
+        checkedAt: null,
+        matched: null,
+        observedWindows: [],
+        holidays: null,
+        holidayNames: null,
+        source: PRICING_URL,
+        error: null,
+        holidayError: null,
+      };
+      let snapshot = initial;
+      const listeners = new Set();
+
+      function publish(next) {
+        snapshot = next;
+        for (const listener of Array.from(listeners)) listener();
+      }
+
+      async function load() {
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+        try {
+          const response = await window.fetch(PROBE_ROUTE, { cache: 'no-store' });
+          if (!response.ok) {
+            publish({ ...snapshot, status: response.status === 404 ? 'unavailable' : 'error' });
+            return;
+          }
+          const data = await response.json();
+          const holidays =
+            data && data.holidays && typeof data.holidays === 'object' ? data.holidays : {};
+          const status =
+            data.matched === false
+              ? 'changed'
+              : data.matched === true
+                ? 'ok'
+                : data.error
+                  ? 'error'
+                  : 'pending';
+          publish({
+            status,
+            checkedAt: Number.isFinite(data.checkedAt) ? data.checkedAt : null,
+            matched: data.matched === true ? true : data.matched === false ? false : null,
+            observedWindows: Array.isArray(data.observedWindows) ? data.observedWindows : [],
+            holidays: new Set(Object.keys(holidays)),
+            holidayNames: new Map(Object.entries(holidays)),
+            source: typeof data.source === 'string' ? data.source : PRICING_URL,
+            error: typeof data.error === 'string' ? data.error : null,
+            holidayError: typeof data.holidayError === 'string' ? data.holidayError : null,
+          });
+        } catch (error) {
+          publish({ ...snapshot, status: 'error' });
+        }
+      }
+
+      function start() {
+        load();
+        const interval = window.setInterval(load, PROBE_POLL_MS);
+        return () => window.clearInterval(interval);
+      }
+
+      return {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+        start,
+      };
+    }
+
+    function useProbeSnapshot(probe) {
+      const [value, setValue] = React.useState(() => probe.getSnapshot());
+      React.useEffect(() => {
+        setValue(probe.getSnapshot());
+        return probe.subscribe(() => setValue(probe.getSnapshot()));
+      }, [probe]);
+      return value;
+    }
+
+    /* One rect, shared by the header chip and the root-level tooltip: the header
+       clips its own overflow, so the visible panel must live in shell.overlay. */
+    function createTipStore() {
+      let rect = null;
+      const listeners = new Set();
+
+      function publish(next) {
+        rect = next;
+        for (const listener of Array.from(listeners)) listener();
+      }
+
+      return {
+        get: () => rect,
+        show(target) {
+          if (target && typeof target.getBoundingClientRect === 'function') {
+            publish(target.getBoundingClientRect());
+          }
+        },
+        hide() {
+          if (rect !== null) publish(null);
+        },
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      };
+    }
+
+    function useTipRect(tip) {
+      const [value, setValue] = React.useState(() => tip.get());
+      React.useEffect(() => {
+        setValue(tip.get());
+        return tip.subscribe(() => setValue(tip.get()));
+      }, [tip]);
+      return value;
+    }
+
+    function formatWindows(windows) {
+      return (windows ?? [])
+        .map(
+          ([start, end]) =>
+            pad2(Math.floor(start / 60)) + ':' + pad2(start % 60) +
+            '–' +
+            pad2(Math.floor(end / 60)) + ':' + pad2(end % 60),
+        )
+        .join(' · ');
+    }
+
+    function formatProbeDate(ms) {
+      return beijingParts(ms).key;
+    }
+
     function LeafIcon({ size }) {
       return h(
         'svg',
@@ -505,6 +784,8 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const locale = ctx.locale;
         const store = createStore();
+        const probeStore = createProbeStore();
+        const tipStore = createTipStore();
 
         ctx.effect(
           () => locale.register(NS, { zh: ZH, en: EN }),
@@ -520,6 +801,8 @@ window.__ModuleLoader__.load({
         }, PACKAGE + ': styles');
 
         ctx.effect(() => store.start(), PACKAGE + ': tracking');
+
+        ctx.effect(() => probeStore.start(), PACKAGE + ': peak probe polling');
 
         function UsagePill() {
           const snapshot = useStoreSnapshot(store);
@@ -635,23 +918,167 @@ window.__ModuleLoader__.load({
         function TokenPeakChip() {
           useLocaleRevision(locale);
           const now = useNow(30 * 1000);
+          const probe = useProbeSnapshot(probeStore);
           const t = locale.bind(NS);
-          const peak = isPeakAt(now);
-          const change = nextPeakChange(now);
+          const peak = isPeakAt(now, probe.holidays);
+          const change = nextPeakChange(now, probe.holidays);
           const eta = formatMinutes(Math.max(1, Math.round((change - now) / 60000)), t);
           const title = peak
             ? t('token.titlePeak', { duration: eta })
             : t('token.titleOff', { duration: eta });
+          const openDocs = () => {
+            try {
+              window.open(PRICING_URL, '_blank', 'noopener,noreferrer');
+            } catch (error) {
+              /* A blocked popup leaves the tooltip as the only affordance. */
+            }
+          };
+
+          React.useEffect(() => () => tipStore.hide(), []);
 
           return h(
             'div',
             {
-              className: peak ? 'dhu-chip dhu-chip--peak' : 'dhu-chip dhu-chip--off',
-              title,
-              'aria-label': title,
+              className: [
+                'dhu-chip',
+                peak ? 'dhu-chip--peak' : 'dhu-chip--off',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': title + ' ' + t('token.openHint'),
+              'aria-describedby': 'dhu-token-tip',
+              title: undefined,
+              onMouseEnter: (event) => tipStore.show(event.currentTarget),
+              onMouseLeave: () => tipStore.hide(),
+              onFocus: (event) => tipStore.show(event.currentTarget),
+              onBlur: () => tipStore.hide(),
+              onClick: openDocs,
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  openDocs();
+                }
+              },
             },
             h('span', { className: 'dhu-dot', 'aria-hidden': true }),
             h('span', null, peak ? t('token.peak') : t('token.off')),
+            probe.status === 'changed'
+              ? h('span', { className: 'dhu-chip-warn', 'aria-hidden': true }, '!')
+              : null,
+          );
+        }
+
+        function TokenTip() {
+          const rect = useTipRect(tipStore);
+          return rect ? h(TokenTipPanel, { rect }) : null;
+        }
+
+        function TokenTipPanel({ rect }) {
+          useLocaleRevision(locale);
+          const now = useNow(1000);
+          const probe = useProbeSnapshot(probeStore);
+          const t = locale.bind(NS);
+          const peak = isPeakAt(now, probe.holidays);
+          const change = nextPeakChange(now, probe.holidays);
+          const eta = formatMinutes(Math.max(1, Math.round((change - now) / 60000)), t);
+          const parts = beijingParts(now);
+          const holidayName = probe.holidayNames ? probe.holidayNames.get(parts.key) : undefined;
+          const holidayToday = isHolidayKey(parts.key, probe.holidays);
+          const width = 304;
+          const margin = 12;
+          const viewportWidth =
+            typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
+              ? window.innerWidth
+              : width + margin * 2;
+          const viewportHeight =
+            typeof window !== 'undefined' && Number.isFinite(window.innerHeight)
+              ? window.innerHeight
+              : 800;
+          const heightGuess = 210;
+          const left = Math.max(
+            margin,
+            Math.min(rect.left + rect.width / 2 - width / 2, viewportWidth - width - margin),
+          );
+          const below = rect.bottom + 10;
+          const above = rect.top - heightGuess - 10;
+          const top =
+            below + heightGuess <= viewportHeight - margin
+              ? below
+              : Math.max(margin, above);
+          const changedText = probe.observedWindows.length
+            ? t('token.tipChanged', { windows: formatWindows(probe.observedWindows) })
+            : t('token.tipChangedGeneric');
+
+          return h(
+            'div',
+            {
+              className: peak ? 'dhu-tip dhu-tip--peak' : 'dhu-tip dhu-tip--off',
+              id: 'dhu-token-tip',
+              role: 'tooltip',
+              style: { left: left + 'px', top: top + 'px' },
+            },
+            h(
+              'div',
+              { className: 'dhu-tip-head' },
+              h('span', { className: 'dhu-dot', 'aria-hidden': true }),
+              h('span', null, peak ? t('token.shortPeak') : t('token.shortOff')),
+            ),
+            h(
+              'div',
+              { className: 'dhu-tip-count' },
+              peak
+                ? t('token.tipPeakEta', { duration: eta })
+                : t('token.tipOffEta', { duration: eta }),
+            ),
+            h('div', { className: 'dhu-tip-sep' }),
+            h(
+              'div',
+              { className: 'dhu-tip-row' },
+              h('span', { className: 'dhu-tip-key' }, t('token.tipWindowsLabel')),
+              h('span', { className: 'dhu-tip-val' }, formatWindows(PEAK_WINDOWS)),
+            ),
+            h(
+              'div',
+              { className: 'dhu-tip-row' },
+              h('span', { className: 'dhu-tip-key' }, t('token.tipOffLabel')),
+              h('span', { className: 'dhu-tip-val' }, t('token.tipOffValue')),
+            ),
+            h(
+              'div',
+              { className: 'dhu-tip-row' },
+              h('span', { className: 'dhu-tip-key' }, t('token.tipHolidayLabel')),
+              h('span', { className: 'dhu-tip-val' }, t('token.tipHolidayValue')),
+            ),
+            holidayToday
+              ? h(
+                  'div',
+                  { className: 'dhu-tip-note' },
+                  holidayName
+                    ? t('token.tipTodayHoliday', { name: holidayName })
+                    : t('token.tipHolidayToday'),
+                )
+              : null,
+            h('div', { className: 'dhu-tip-sep' }),
+            probe.status === 'changed'
+              ? h('div', { className: 'dhu-tip-note dhu-tip-warn' }, changedText)
+              : null,
+            probe.error
+              ? h('div', { className: 'dhu-tip-note' }, t('token.tipCheckFailed'))
+              : null,
+            probe.holidayError
+              ? h('div', { className: 'dhu-tip-note' }, t('token.tipHolidayFailed'))
+              : null,
+            probe.status !== 'unavailable'
+              ? h(
+                  'div',
+                  { className: 'dhu-tip-note' },
+                  probe.checkedAt
+                    ? t('token.tipChecked', { date: formatProbeDate(probe.checkedAt) })
+                    : t('token.tipCheckedMissing'),
+                )
+              : null,
           );
         }
 
@@ -666,6 +1093,13 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'conversation.session.header.utilities', id: 'health-usage.token', order: 21 },
             TokenPeakChip,
+          ),
+        );
+
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register(
+            { name: 'shell.overlay', id: 'health-usage.token-tip', order: 59 },
+            TokenTip,
           ),
         );
 

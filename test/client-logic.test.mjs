@@ -74,6 +74,9 @@ function makeHarness(initialState) {
   };
 
   const window = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    open() {},
     localStorage: {
       getItem: (key) => (storage.has(key) ? storage.get(key) : null),
       setItem: (key, value) => storage.set(key, String(value)),
@@ -280,13 +283,14 @@ scenario('token chip follows the Beijing peak schedule', () => {
   let tree = chip();
   check('weekday morning is peak', tree.props.className.includes('dhu-chip--peak'), tree.props.className);
   check('chip names the peak price', h.texts(tree).includes('token.peak'), h.texts(tree));
-  check('peak title counts down to off-peak', tree.props.title.startsWith('token.titlePeak'), tree.props.title);
+  check('peak aria label counts down to off-peak', tree.props['aria-label'].startsWith('token.titlePeak'), tree.props['aria-label']);
+  check('peak chip carries no native title', tree.props.title === undefined);
 
   h.clock.now = bj(2026, 11, 16, 12, 30); // lunch break
   tree = chip();
   check('lunch break is off-peak', tree.props.className.includes('dhu-chip--off'), tree.props.className);
   check('chip names the off-peak price', h.texts(tree).includes('token.off'), h.texts(tree));
-  check('off-peak title counts down to peak', tree.props.title.startsWith('token.titleOff'), tree.props.title);
+  check('off-peak aria label counts down to peak', tree.props['aria-label'].startsWith('token.titleOff'), tree.props['aria-label']);
 
   h.clock.now = bj(2026, 11, 21, 10, 0); // Saturday
   check('saturday is off-peak', chip().props.className.includes('dhu-chip--off'));
@@ -305,6 +309,12 @@ scenario('token chip follows the Beijing peak schedule', () => {
 
   h.clock.now = bj(2026, 11, 16, 18, 0);
   check('18:00 is off-peak', chip().props.className.includes('dhu-chip--off'));
+});
+
+scenario('token tooltip stays out of the tree until hovered', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const tip = h.component('shell.overlay', 'health-usage.token-tip');
+  check('tooltip renders nothing without a hovered rect', tip() === null);
 });
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
