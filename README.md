@@ -1,7 +1,5 @@
 # 健康使用提醒（Healthy usage breaks）
 
-[![test](https://github.com/yuyukawa1/dsh-health-usage/actions/workflows/test.yml/badge.svg)](https://github.com/yuyukawa1/dsh-health-usage/actions/workflows/test.yml)
-
 一个 DSH Web UI 插件：统计你每天真正在 DSH 里的使用时长，达到每日上限（默认 3 小时）就提醒你起身休息；同时在会话标题栏常驻显示 DeepSeek 当前的峰谷计费时段。每日上限和两个功能开关都可以在「设置 → 健康使用」里调整。
 
 ## 它做什么
