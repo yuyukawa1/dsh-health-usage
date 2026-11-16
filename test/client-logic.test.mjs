@@ -279,14 +279,53 @@ scenario('crossing the limit shows the reminder and hides after snooze', () => {
   check('snooze stores a 10 minute pause', h.read().snoozedUntil - h.clock.now === 10 * 60 * 1000, h.read());
   check('card hides while snoozed', reminder() === null);
 
-  h.clock.now += 10 * 60 * 1000;
-  h.tick();
-  check('card returns after the snooze', reminder() !== null);
+  h.tick(240);
+  check('card returns at the next twenty-minute mark', reminder() !== null);
 
   const again = h.buttons(reminder())[1];
   again.props.onClick();
   check('dismiss marks today as done', h.read().dismissed === true, h.read());
   check('card hides after dismiss', reminder() === null);
+});
+
+scenario('hourly nudges before the limit and twenty-minute nudges after it', () => {
+  const pre = makeHarness({
+    day: todayKey(),
+    usedSec: 3600 - 5,
+    snoozedUntil: 0,
+    dismissed: false,
+    ackedThroughSec: 0,
+  });
+  const preReminder = pre.component('shell.overlay', 'health-usage');
+  pre.tick();
+  check('hourly reminder appears at one hour', preReminder() !== null);
+  check('pre-limit copy is used', pre.texts(preReminder()).includes('reminder.titlePre'), pre.texts(preReminder()));
+  pre.buttons(preReminder())[0].props.onClick();
+  check('snooze hides the hourly reminder', preReminder() === null);
+  check('snooze acknowledges the one-hour mark', pre.read().ackedThroughSec === 3600, pre.read());
+
+  const two = makeHarness({
+    day: todayKey(),
+    usedSec: 7200 - 5,
+    snoozedUntil: 0,
+    dismissed: false,
+    ackedThroughSec: 3600,
+  });
+  const twoReminder = two.component('shell.overlay', 'health-usage');
+  two.tick();
+  check('next hourly nudge at the two-hour mark', twoReminder() !== null);
+
+  const over = makeHarness({
+    day: todayKey(),
+    usedSec: 12000 - 5,
+    snoozedUntil: 0,
+    dismissed: false,
+    ackedThroughSec: 10800,
+  });
+  const overReminder = over.component('shell.overlay', 'health-usage');
+  over.tick();
+  check('twenty-minute nudge after the limit', overReminder() !== null);
+  check('over-limit copy is used', over.texts(overReminder()).includes('reminder.title'), over.texts(overReminder()));
 });
 
 scenario('token chip follows the Beijing peak schedule', () => {
@@ -353,7 +392,7 @@ scenario('token tooltip stays out of the tree until hovered', () => {
 });
 
 scenario('settings switch the two surfaces and change the daily limit', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 3600, snoozedUntil: 0, dismissed: false });
+  const h = makeHarness({ day: todayKey(), usedSec: 1800, snoozedUntil: 0, dismissed: false });
   const pill = h.component('conversation.session.header.utilities', 'health-usage');
   const reminder = h.component('shell.overlay', 'health-usage');
   const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
@@ -397,8 +436,8 @@ scenario('settings switch the two surfaces and change the daily limit', () => {
 
   inputs(settingsPage())
     .find((field) => field.props.type === 'number')
-    .props.onBlur({ target: { value: '60' } });
-  check('a one-hour limit brings the reminder up', reminder() !== null);
+    .props.onBlur({ target: { value: '30' } });
+  check('a thirty-minute limit brings the reminder up', reminder() !== null);
   check('the pill follows the new limit', pill().props.className.includes('dhu-pill--over'));
 
   inputs(settingsPage())
