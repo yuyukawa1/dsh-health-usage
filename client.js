@@ -41,6 +41,13 @@ window.__ModuleLoader__.load({
     const PROBE_POLL_MS = 6 * 60 * 60 * 1000;
     const PRICING_URL = 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing';
 
+    /* Today's counter and settings are persisted by the Host half, so that a new
+       Web port (a new origin with an empty localStorage) keeps the same day.
+       localStorage stays as the local cache and as the fallback when the route
+       is unavailable (old Host build, static file). */
+    const STATE_ROUTE = '/dsh-health-usage/state';
+    const HOST_SYNC_DEBOUNCE_MS = 20 * 1000;
+
     /* DeepSeek time-of-day pricing (effective 2026-08-17): peak is Beijing time
        Monday–Friday, 09:00–12:00 and 14:00–18:00, excluding Chinese statutory
        holidays; every other moment is off-peak at half the peak price. */
@@ -558,6 +565,23 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function set(patch) {
+        const next = { ...state, ...patch };
+        next.timerEnabled = next.timerEnabled !== false;
+        next.chipEnabled = next.chipEnabled !== false;
+        next.limitMinutes = clampLimit(Number(next.limitMinutes) || DEFAULT_SETTINGS.limitMinutes);
+        if (
+          next.timerEnabled === state.timerEnabled &&
+          next.chipEnabled === state.chipEnabled &&
+          next.limitMinutes === state.limitMinutes
+        ) {
+          return;
+        }
+        state = next;
+        persist();
+        for (const listener of Array.from(listeners)) listener();
+      }
+
       return {
         getSnapshot: () => state,
         subscribe(listener) {
@@ -566,21 +590,23 @@ window.__ModuleLoader__.load({
             listeners.delete(listener);
           };
         },
-        set(patch) {
-          const next = { ...state, ...patch };
-          next.timerEnabled = next.timerEnabled !== false;
-          next.chipEnabled = next.chipEnabled !== false;
-          next.limitMinutes = clampLimit(Number(next.limitMinutes) || DEFAULT_SETTINGS.limitMinutes);
-          if (
-            next.timerEnabled === state.timerEnabled &&
-            next.chipEnabled === state.chipEnabled &&
-            next.limitMinutes === state.limitMinutes
-          ) {
-            return;
+        set,
+        exportSettings() {
+          return {
+            timerEnabled: state.timerEnabled,
+            chipEnabled: state.chipEnabled,
+            limitMinutes: state.limitMinutes,
+          };
+        },
+        adopt(remote) {
+          if (!remote || typeof remote !== 'object') return;
+          const next = {};
+          if (typeof remote.timerEnabled === 'boolean') next.timerEnabled = remote.timerEnabled;
+          if (typeof remote.chipEnabled === 'boolean') next.chipEnabled = remote.chipEnabled;
+          if (Number.isFinite(Number(remote.limitMinutes))) {
+            next.limitMinutes = clampLimit(Number(remote.limitMinutes));
           }
-          state = next;
-          persist();
-          for (const listener of Array.from(listeners)) listener();
+          if (Object.keys(next).length > 0) set(next);
         },
       };
     }
@@ -787,6 +813,38 @@ window.__ModuleLoader__.load({
         };
       }
 
+      function exportState() {
+        return {
+          day: state.day,
+          usedSec: state.usedSec,
+          ackedThroughSec: state.ackedThroughSec,
+          dismissed: state.dismissed,
+        };
+      }
+
+      /* The Host file wins only when its day is today and it has counted more
+         than this page: a fresh origin starts from zero, so it must not erase a
+         later total written by another port. */
+      function adoptState(remote) {
+        if (!remote || typeof remote !== 'object') return;
+        if (remote.day !== todayKey()) return;
+        const usedSec = Number(remote.usedSec);
+        if (!Number.isFinite(usedSec) || usedSec <= state.usedSec) return;
+        const acked = Number(remote.ackedThroughSec);
+        sync(
+          {
+            ...state,
+            usedSec: Math.min(Math.max(0, usedSec), 24 * 3600),
+            ackedThroughSec:
+              Number.isFinite(acked) && acked > 0
+                ? Math.min(acked, 24 * 3600)
+                : state.ackedThroughSec,
+            dismissed: remote.dismissed === true,
+          },
+          true,
+        );
+      }
+
       return {
         getSnapshot: () => snapshot,
         subscribe(listener) {
@@ -798,6 +856,8 @@ window.__ModuleLoader__.load({
         start,
         acknowledge,
         dismissToday,
+        exportState,
+        adoptState,
       };
     }
 
@@ -825,6 +885,91 @@ window.__ModuleLoader__.load({
         return () => window.clearInterval(interval);
       }, [intervalMs]);
       return now;
+    }
+
+    /* Mirror today's counter and the settings into the Host's profile file so a
+       changed Web port does not reset them. The browser keeps its localStorage
+       copy; this sync merges on load and pushes debounced changes. */
+    function createHostSync(store, settingsStore) {
+      let timer = null;
+      let stopped = false;
+      let inFlight = false;
+
+      function payload() {
+        const settings = settingsStore.getSnapshot();
+        return {
+          ...store.exportState(),
+          settings: {
+            timerEnabled: settings.timerEnabled,
+            chipEnabled: settings.chipEnabled,
+            limitMinutes: settings.limitMinutes,
+          },
+        };
+      }
+
+      function flush(keepalive) {
+        if (stopped || typeof window.fetch !== 'function') return;
+        if (timer !== null) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
+        if (inFlight) return;
+        inFlight = true;
+        window
+          .fetch(STATE_ROUTE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload()),
+            keepalive: keepalive === true,
+          })
+          .catch(() => {})
+          .finally(() => {
+            inFlight = false;
+          });
+      }
+
+      function schedule() {
+        if (stopped || timer !== null) return;
+        timer = window.setTimeout(() => {
+          timer = null;
+          flush(false);
+        }, HOST_SYNC_DEBOUNCE_MS);
+      }
+
+      async function load() {
+        if (typeof window.fetch !== 'function') return;
+        try {
+          const response = await window.fetch(STATE_ROUTE, {
+            headers: { accept: 'application/json' },
+            cache: 'no-store',
+          });
+          if (!response.ok) return;
+          const remote = await response.json();
+          if (!remote || typeof remote !== 'object') return;
+          settingsStore.adopt(remote.settings);
+          store.adoptState(remote);
+          schedule();
+        } catch (error) {
+          /* Keep the localStorage copy when the Host route is unavailable. */
+        }
+      }
+
+      return {
+        start() {
+          const disposeStore = store.subscribe(schedule);
+          const disposeSettings = settingsStore.subscribe(schedule);
+          const onHide = () => flush(true);
+          window.addEventListener('pagehide', onHide);
+          load();
+          return () => {
+            stopped = true;
+            if (timer !== null) window.clearTimeout(timer);
+            window.removeEventListener('pagehide', onHide);
+            if (typeof disposeStore === 'function') disposeStore();
+            if (typeof disposeSettings === 'function') disposeSettings();
+          };
+        },
+      };
     }
 
     /* The Host half's quarterly verdict: whether the published peak window still
@@ -992,6 +1137,7 @@ window.__ModuleLoader__.load({
         const store = createStore(settingsStore);
         const probeStore = createProbeStore();
         const tipStore = createTipStore();
+        const hostSync = createHostSync(store, settingsStore);
 
         ctx.effect(
           () => locale.register(NS, { zh: ZH, en: EN }),
@@ -1007,6 +1153,8 @@ window.__ModuleLoader__.load({
         }, PACKAGE + ': styles');
 
         ctx.effect(() => store.start(), PACKAGE + ': tracking');
+
+        ctx.effect(() => hostSync.start(), PACKAGE + ': host state sync');
 
         ctx.effect(() => probeStore.start(), PACKAGE + ': peak probe polling');
 

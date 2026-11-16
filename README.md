@@ -20,7 +20,7 @@
 - **API 峰时胶囊**：单独控制标题栏里的峰谷胶囊；关掉后健康计时和休息提醒不受影响。
 - **每日上限**：30–720 分钟，默认 180 分钟（3 小时）；输入后按回车或点别处生效。
 
-开关与上限只保存在当前浏览器的 localStorage（`@local/dsh-health-usage/settings/v1`）。
+开关、上限和今日计时由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器里只留一份缓存；换端口、重启、换浏览器配置都会恢复同一天的数据。
 
 ## API 峰谷提醒
 
@@ -48,14 +48,14 @@ Host half（`index.js`）负责核对官方规则，最多每 90 天一次：
 
 ## 数据与隐私
 
-使用统计和设置只存在**当前浏览器配置的 localStorage**（键名 `@local/dsh-health-usage/state/v1`、`@local/dsh-health-usage/settings/v1`），不写 Host、不上传。Host half 每季度只发起两次匿名 GET：官方价格页和 timor.tech 节假日接口；不带凭据、不带查询参数、不做任何遥测。清除浏览器站点数据或换一个浏览器配置，计时和设置会从默认值开始。
+使用统计和设置由 Host 存进 profile 下的 `data/dsh-health-usage/state.json`（`DSH_PROFILE_DIR` 下；浏览器 localStorage 只作缓存和离线兜底），不写任何远程服务、不上传。Host half 每季度只发起两次匿名 GET：官方价格页和 timor.tech 节假日接口；不带凭据、不带查询参数、不做任何遥测。
 
 ## 已知限制
 
 - 只统计 **DSH Web UI 前台可见** 的时间：窗口切走或最小化后不计时，所以实际「开着 DSH 的时长」可能略多于统计值。
 - 达到上限后如果一直停留在 DSH 里，提醒卡片会持续显示；点「知道了」只关掉当前这一档，到下一个提醒节点（上限后每 20 分钟）会再次出现。
-- 同一个浏览器里开多个 DSH 窗口/标签页时，各自都会计时并写同一份 localStorage，累计值可能偏大。
-- 仅对当前浏览器配置生效；桌面 App 与浏览器访问不同端口时各算各的。
+- 同一个浏览器里开多个 DSH 窗口/标签页时，都会计时并写同一份 Host 状态文件，后写覆盖先写，累计值可能偏大。
+- Host 状态文件按 profile 存：不同 profile 各算各的。
 - 季度核对需要能访问 `api-docs.deepseek.com` 与 `timor.tech`；离线或官网改版时，悬停卡会显示核对失败，峰谷判定继续使用内置规则和内置 2026–2027 节假日表。
 
 ## 调整阈值
@@ -84,8 +84,8 @@ const LIMIT_MAX_MINUTES = 720;     // 每日上限可设的最大值（分钟）
 ```text
 package.json        插件清单（bundle patch + Client 入口）
 cordis.patch.yml    安装时插入的 Host 行
-index.js            Host half：每季度核对峰谷规则与法定节假日，暴露同源路由
-client.js           计时、存储、文案、峰谷判定、悬停卡、胶囊与提醒卡片
+index.js            Host half：每季度核对峰谷规则与法定节假日，持久化当日计时/设置（`/dsh-health-usage/state`）
+client.js           计时、存储（Host + localStorage 缓存）、文案、峰谷判定、悬停卡、胶囊与提醒卡片
 locale/en.json      插件页显示名（英文）
 locale/zh.json      插件页显示名（中文）
 icon.svg            36×36 图标

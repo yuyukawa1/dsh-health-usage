@@ -5,7 +5,12 @@
  * so importing it here has no side effects. Usage:
  *   node test/host-probe.test.mjs   (or ELECTRON_RUN_AS_NODE=1 "<exe>" ...)
  */
-import { parseHolidayYear, parsePeakRule, EXPECTED_WINDOWS } from '../index.js';
+import {
+  EXPECTED_WINDOWS,
+  normalizeUsageState,
+  parseHolidayYear,
+  parsePeakRule,
+} from '../index.js';
 
 let failures = 0;
 function check(name, condition, detail) {
@@ -79,6 +84,46 @@ check(
     parseHolidayYear({ code: 0, holiday: { x: { holiday: true, date: '2027/1/1' } } }),
   ).length === 0,
 );
+
+const usage = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 3600,
+  ackedThroughSec: 1800,
+  dismissed: false,
+  settings: { timerEnabled: false, chipEnabled: true, limitMinutes: 300 },
+});
+check(
+  'usage state keeps the counters',
+  usage.day === '2026-11-16' &&
+    usage.usedSec === 3600 &&
+    usage.ackedThroughSec === 1800 &&
+    usage.dismissed === false,
+  usage,
+);
+check(
+  'usage state keeps the toggles and limit',
+  usage.settings.timerEnabled === false &&
+    usage.settings.chipEnabled === true &&
+    usage.settings.limitMinutes === 300,
+  usage.settings,
+);
+const clamped = normalizeUsageState({ day: '2026-11-16', usedSec: 999999, settings: { limitMinutes: 5000 } });
+check(
+  'usage state is clamped to its bounds',
+  clamped.usedSec === 86400 && clamped.settings.limitMinutes === 720,
+  clamped,
+);
+const defaults = normalizeUsageState({ day: '2026-11-16', usedSec: 0 });
+check(
+  'usage state fills safe defaults',
+  defaults.ackedThroughSec === 0 &&
+    defaults.settings.timerEnabled === true &&
+    defaults.settings.chipEnabled === true &&
+    defaults.settings.limitMinutes === 180,
+  defaults,
+);
+check('usage state rejects a missing day', normalizeUsageState({ usedSec: 10 }) === null);
+check('usage state rejects a malformed day', normalizeUsageState({ day: '16/11/2026', usedSec: 10 }) === null);
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
 process.exitCode = failures === 0 ? 0 : 1;

@@ -41,7 +41,7 @@ function makeHarness(initialState) {
   const storage = new Map();
   if (initialState) storage.set(STORAGE_KEY, JSON.stringify(initialState));
 
-  const clock = { now: Date.now(), intervals: [], inputListeners: [] };
+  const clock = { now: Date.now(), intervals: [], timeouts: [], inputListeners: [] };
   const listeners = new Map();
 
   const windowEvents = {
@@ -90,6 +90,13 @@ function makeHarness(initialState) {
     },
     clearInterval(id) {
       clock.intervals[id - 1] = null;
+    },
+    setTimeout(fn) {
+      clock.timeouts.push(fn);
+      return clock.timeouts.length;
+    },
+    clearTimeout(id) {
+      clock.timeouts[id - 1] = null;
     },
     focus() {},
   };
