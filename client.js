@@ -47,6 +47,7 @@ window.__ModuleLoader__.load({
        is unavailable (old Host build, static file). */
     const STATE_ROUTE = '/dsh-health-usage/state';
     const HOST_SYNC_DEBOUNCE_MS = 20 * 1000;
+    const HOST_SYNC_POLL_MS = 60 * 1000;
 
     /* DeepSeek time-of-day pricing (effective 2026-08-17): peak is Beijing time
        Monday–Friday, 09:00–12:00 and 14:00–18:00, excluding Chinese statutory
@@ -936,7 +937,7 @@ window.__ModuleLoader__.load({
         }, HOST_SYNC_DEBOUNCE_MS);
       }
 
-      async function load() {
+      async function load(adoptSettings) {
         if (typeof window.fetch !== 'function') return;
         try {
           const response = await window.fetch(STATE_ROUTE, {
@@ -946,7 +947,9 @@ window.__ModuleLoader__.load({
           if (!response.ok) return;
           const remote = await response.json();
           if (!remote || typeof remote !== 'object') return;
-          settingsStore.adopt(remote.settings);
+          /* The periodic poll only pulls counters so a tab whose settings have
+             not been flushed yet does not revert the other tab's change. */
+          if (adoptSettings !== false) settingsStore.adopt(remote.settings);
           store.adoptState(remote);
           schedule();
         } catch (error) {
@@ -959,11 +962,13 @@ window.__ModuleLoader__.load({
           const disposeStore = store.subscribe(schedule);
           const disposeSettings = settingsStore.subscribe(schedule);
           const onHide = () => flush(true);
+          const poll = window.setInterval(() => load(false), HOST_SYNC_POLL_MS);
           window.addEventListener('pagehide', onHide);
-          load();
+          load(true);
           return () => {
             stopped = true;
             if (timer !== null) window.clearTimeout(timer);
+            window.clearInterval(poll);
             window.removeEventListener('pagehide', onHide);
             if (typeof disposeStore === 'function') disposeStore();
             if (typeof disposeSettings === 'function') disposeSettings();

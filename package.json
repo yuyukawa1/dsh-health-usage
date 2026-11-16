@@ -1,6 +1,6 @@
 {
   "name": "@yuyukawa1/dsh-health-usage",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "DSH health plugin: daily focused usage counter with a configurable rest reminder and a DeepSeek peak/off-peak price chip, both switchable in Settings.",
   "repository": {

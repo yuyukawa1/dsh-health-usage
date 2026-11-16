@@ -7,6 +7,7 @@
  */
 import {
   EXPECTED_WINDOWS,
+  mergeUsageState,
   normalizeUsageState,
   parseHolidayYear,
   parsePeakRule,
@@ -124,6 +125,23 @@ check(
 );
 check('usage state rejects a missing day', normalizeUsageState({ usedSec: 10 }) === null);
 check('usage state rejects a malformed day', normalizeUsageState({ day: '16/11/2026', usedSec: 10 }) === null);
+
+/* Two tabs post their own totals; the Host keeps the larger same-day value. */
+const earlier = normalizeUsageState({ day: '2026-11-16', usedSec: 600, ackedThroughSec: 3600 });
+const later = normalizeUsageState({ day: '2026-11-16', usedSec: 420, ackedThroughSec: 7200, dismissed: true });
+const merged = mergeUsageState(earlier, later);
+check('merge keeps the larger used seconds', merged.usedSec === 600, merged);
+check('merge keeps the larger acknowledged mark', merged.ackedThroughSec === 7200, merged);
+check('merge keeps a dismissal from either tab', merged.dismissed === true, merged);
+check(
+  'merge lets the latest settings win',
+  mergeUsageState(earlier, { ...later, settings: { timerEnabled: false, chipEnabled: false, limitMinutes: 90 } }).settings.limitMinutes === 90,
+);
+check(
+  'merge resets on a new day',
+  mergeUsageState(earlier, normalizeUsageState({ day: '2026-11-17', usedSec: 10 })).usedSec === 10,
+);
+check('merge without an existing state takes the incoming one', mergeUsageState(null, later) === later);
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
 process.exitCode = failures === 0 ? 0 : 1;

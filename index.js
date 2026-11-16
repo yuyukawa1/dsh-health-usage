@@ -132,6 +132,21 @@ export function normalizeUsageState(payload) {
   }
 }
 
+/* Two tabs post the same Host file; keep the same day's counters monotonic so a
+   tab that counted fewer seconds cannot lower the shared total. Settings still
+   take the latest write (changing them is deliberate). */
+export function mergeUsageState(existing, incoming) {
+  if (!existing || existing.day !== incoming.day) return incoming
+  return {
+    day: incoming.day,
+    usedSec: Math.max(existing.usedSec, incoming.usedSec),
+    ackedThroughSec: Math.max(existing.ackedThroughSec, incoming.ackedThroughSec),
+    dismissed: existing.dismissed === true || incoming.dismissed === true,
+    settings: incoming.settings,
+    updatedAt: Date.now(),
+  }
+}
+
 /* Strip the Docusaurus markup down to readable text before matching. */
 function normalize(html) {
   return String(html)
@@ -414,12 +429,13 @@ export function apply(ctx) {
             response.end()
             return
           }
-          writeUsageState(normalized)
+          const merged = mergeUsageState(readUsageState(), normalized)
+          writeUsageState(merged)
           response.writeHead(200, {
             'content-type': 'application/json; charset=utf-8',
             'cache-control': 'no-store',
           })
-          response.end(JSON.stringify(normalized))
+          response.end(JSON.stringify(merged))
         })
       },
     }),
