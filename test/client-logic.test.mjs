@@ -32,11 +32,16 @@ function todayKey(date = new Date()) {
   return date.getFullYear() + '-' + month + '-' + day;
 }
 
+/* Epoch milliseconds for a Beijing wall-clock time. */
+function bj(year, month, day, hour, minute = 0) {
+  return Date.UTC(year, month - 1, day, hour, minute) - 8 * 3600 * 1000;
+}
+
 function makeHarness(initialState) {
   const storage = new Map();
   if (initialState) storage.set(STORAGE_KEY, JSON.stringify(initialState));
 
-  const clock = { now: Date.now(), interval: null, inputListeners: [] };
+  const clock = { now: Date.now(), intervals: [], inputListeners: [] };
   const listeners = new Map();
 
   const windowEvents = {
@@ -77,11 +82,11 @@ function makeHarness(initialState) {
     addEventListener: windowEvents.addEventListener,
     removeEventListener: windowEvents.removeEventListener,
     setInterval(fn) {
-      clock.interval = fn;
-      return 1;
+      clock.intervals.push(fn);
+      return clock.intervals.length;
     },
-    clearInterval() {
-      clock.interval = null;
+    clearInterval(id) {
+      clock.intervals[id - 1] = null;
     },
     focus() {},
   };
@@ -154,7 +159,7 @@ function makeHarness(initialState) {
         return () => {};
       },
       register(meta, component) {
-        registrations.set(meta.name, component);
+        registrations.set(meta.name + '::' + meta.id, component);
         return () => {};
       },
     },
@@ -165,9 +170,9 @@ function makeHarness(initialState) {
 
   loaded.factory(context.require).apply(ctx);
 
-  const component = (name) => {
-    const found = registrations.get(name);
-    if (!found) throw new Error('missing registration for ' + name);
+  const component = (name, id) => {
+    const found = registrations.get(name + '::' + id);
+    if (!found) throw new Error('missing registration for ' + name + '::' + id);
     return found;
   };
 
@@ -196,7 +201,9 @@ function makeHarness(initialState) {
   function tick(times = 1) {
     for (let i = 0; i < times; i += 1) {
       clock.now += 5000;
-      clock.interval();
+      for (const interval of clock.intervals) {
+        if (interval) interval();
+      }
     }
   }
 
@@ -209,7 +216,7 @@ function scenario(title, run) {
 
 scenario('counting only while visible, focused, and recently active', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
-  const pill = h.component('conversation.session.header.utilities');
+  const pill = h.component('conversation.session.header.utilities', 'health-usage');
 
   h.tick(3);
   check('3 active ticks add 15s', h.read().usedSec === 15, h.read());
@@ -241,7 +248,7 @@ scenario('daily rollover resets the counter', () => {
 
 scenario('crossing the limit shows the reminder and hides after snooze', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 10800 - 5, snoozedUntil: 0, dismissed: false });
-  const reminder = h.component('shell.overlay');
+  const reminder = h.component('shell.overlay', 'health-usage');
   h.tick();
   check('counter crossed the limit', h.read().usedSec === 10800, h.read());
 
@@ -263,6 +270,41 @@ scenario('crossing the limit shows the reminder and hides after snooze', () => {
   again.props.onClick();
   check('dismiss marks today as done', h.read().dismissed === true, h.read());
   check('card hides after dismiss', reminder() === null);
+});
+
+scenario('token chip follows the Beijing peak schedule', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, snoozedUntil: 0, dismissed: false });
+  const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
+
+  h.clock.now = bj(2026, 11, 16, 9, 30); // Monday morning
+  let tree = chip();
+  check('weekday morning is peak', tree.props.className.includes('dhu-chip--peak'), tree.props.className);
+  check('chip names the peak price', h.texts(tree).includes('token.peak'), h.texts(tree));
+  check('peak title counts down to off-peak', tree.props.title.startsWith('token.titlePeak'), tree.props.title);
+
+  h.clock.now = bj(2026, 11, 16, 12, 30); // lunch break
+  tree = chip();
+  check('lunch break is off-peak', tree.props.className.includes('dhu-chip--off'), tree.props.className);
+  check('chip names the off-peak price', h.texts(tree).includes('token.off'), h.texts(tree));
+  check('off-peak title counts down to peak', tree.props.title.startsWith('token.titleOff'), tree.props.title);
+
+  h.clock.now = bj(2026, 11, 21, 10, 0); // Saturday
+  check('saturday is off-peak', chip().props.className.includes('dhu-chip--off'));
+
+  h.clock.now = bj(2026, 10, 1, 10, 0); // National Day, Thursday
+  check('statutory holiday is off-peak', chip().props.className.includes('dhu-chip--off'));
+
+  h.clock.now = bj(2027, 2, 8, 10, 0); // Spring Festival, Monday
+  check('spring festival is off-peak', chip().props.className.includes('dhu-chip--off'));
+
+  h.clock.now = bj(2026, 11, 16, 11, 59);
+  check('11:59 is still peak', chip().props.className.includes('dhu-chip--peak'));
+
+  h.clock.now = bj(2026, 11, 16, 12, 0);
+  check('12:00 is already off-peak', chip().props.className.includes('dhu-chip--off'));
+
+  h.clock.now = bj(2026, 11, 16, 18, 0);
+  check('18:00 is off-peak', chip().props.className.includes('dhu-chip--off'));
 });
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Healthy usage breaks",
-    "description": "Tracks your daily time in DSH under the composer and reminds you to get up and rest after 3 hours."
+    "description": "Tracks your daily time in DSH, keeps today's total and the DeepSeek peak/off-peak window in the session header, and reminds you to rest after 3 hours."
   }
 }

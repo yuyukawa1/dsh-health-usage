@@ -3,8 +3,10 @@
  *
  * Counts the time the DSH window is actually in use — visible, focused, and with
  * a recent interaction — accumulates it per local day, and shows a rest card
- * once the day passes three hours. Everything stays in this browser profile's
- * localStorage; nothing is sent anywhere.
+ * once the day passes three hours. A second, always-visible chip in the session
+ * header shows whether DeepSeek currently bills at the peak or off-peak rate.
+ * Everything stays in this browser profile's localStorage; nothing is sent
+ * anywhere.
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-health-usage',
@@ -20,6 +22,39 @@ window.__ModuleLoader__.load({
     const SNOOZE_MINUTES = 10;
     const TICK_MS = 5000;
     const IDLE_MS = 30 * 60 * 1000;
+
+    /* DeepSeek time-of-day pricing (effective 2026-08-17): peak is Beijing time
+       Monday–Friday, 09:00–12:00 and 14:00–18:00, excluding Chinese statutory
+       holidays; every other moment is off-peak at half the peak price. */
+    const BEIJING_OFFSET_MS = 8 * 3600 * 1000;
+    const PEAK_WINDOWS = [
+      [9 * 60, 12 * 60],
+      [14 * 60, 18 * 60],
+    ];
+    /* Statutory holiday days (Beijing time) for 2026–2027, from the State
+       Council notices 国办发明电〔2025〕7号 and 国办发明电〔2026〕10号. Weekends
+       are off-peak on their own, so only weekday holidays need listing here.
+       Update this table when the next year's schedule is published. */
+    const CN_HOLIDAYS = new Set([
+      '2026-01-01', '2026-01-02', '2026-01-03',
+      '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19',
+      '2026-02-20', '2026-02-21', '2026-02-22', '2026-02-23',
+      '2026-04-04', '2026-04-05', '2026-04-06',
+      '2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05',
+      '2026-06-19', '2026-06-20', '2026-06-21',
+      '2026-09-25', '2026-09-26', '2026-09-27',
+      '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05',
+      '2026-10-06', '2026-10-07',
+      '2027-01-01', '2027-01-02', '2027-01-03',
+      '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09',
+      '2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13',
+      '2027-04-03', '2027-04-04', '2027-04-05',
+      '2027-05-01', '2027-05-02', '2027-05-03', '2027-05-04', '2027-05-05',
+      '2027-06-09',
+      '2027-09-15',
+      '2027-10-01', '2027-10-02', '2027-10-03', '2027-10-04', '2027-10-05',
+      '2027-10-06', '2027-10-07',
+    ]);
 
     const CSS = `
       .dhu-pill {
@@ -48,6 +83,41 @@ window.__ModuleLoader__.load({
       }
       .dhu-pill--over .dhu-ring {
         color: var(--dsw-alias-state-warn-primary);
+      }
+      .dhu-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 24px;
+        padding: 0 9px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        box-sizing: border-box;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        user-select: none;
+        flex: none;
+        align-self: center;
+      }
+      .dhu-chip--peak {
+        color: var(--dsw-alias-state-warn-primary);
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+        border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 34%, transparent);
+      }
+      .dhu-chip--off {
+        color: var(--dsw-alias-state-success-primary);
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);
+        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 34%, transparent);
+      }
+      .dhu-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        flex: none;
       }
       .dhu-card {
         position: fixed;
@@ -158,6 +228,10 @@ window.__ModuleLoader__.load({
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
       'duration.m': '{minutes} 分钟',
+      'token.peak': 'Token 峰时 · 全价',
+      'token.off': 'Token 空闲 · 5 折',
+      'token.titlePeak': '当前是 DeepSeek 高峰时段，token 按全价计费（北京时间周一至周五 09:00–12:00、14:00–18:00，法定节假日除外）。距离空闲时段还有 {duration}。',
+      'token.titleOff': '当前是 DeepSeek 空闲时段，token 按高峰价的 5 折计费。距离下一个高峰时段还有 {duration}。',
     };
 
     const EN = {
@@ -172,6 +246,10 @@ window.__ModuleLoader__.load({
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
       'duration.m': '{minutes}m',
+      'token.peak': 'Token peak · full price',
+      'token.off': 'Token off-peak · half price',
+      'token.titlePeak': 'DeepSeek peak hours: tokens are billed at full price (Mon–Fri 09:00–12:00 and 14:00–18:00 Beijing time, excluding Chinese public holidays). Off-peak starts in {duration}.',
+      'token.titleOff': 'DeepSeek off-peak hours: tokens are billed at half the peak price. The next peak starts in {duration}.',
     };
 
     function todayKey() {
@@ -220,6 +298,48 @@ window.__ModuleLoader__.load({
       if (hours === 0) return t('duration.m', { minutes });
       if (minutes === 0) return t('duration.h', { hours });
       return t('duration.hm', { hours, minutes });
+    }
+
+    function pad2(value) {
+      return String(value).padStart(2, '0');
+    }
+
+    function beijingParts(ms) {
+      const date = new Date(ms + BEIJING_OFFSET_MS);
+      const year = date.getUTCFullYear();
+      const month = date.getUTCMonth() + 1;
+      const day = date.getUTCDate();
+      return {
+        year,
+        month,
+        day,
+        weekday: date.getUTCDay(),
+        minutes: date.getUTCHours() * 60 + date.getUTCMinutes(),
+        key: year + '-' + pad2(month) + '-' + pad2(day),
+      };
+    }
+
+    function isPeakAt(ms) {
+      const parts = beijingParts(ms);
+      if (parts.weekday === 0 || parts.weekday === 6) return false;
+      if (CN_HOLIDAYS.has(parts.key)) return false;
+      return PEAK_WINDOWS.some(
+        ([start, end]) => parts.minutes >= start && parts.minutes < end,
+      );
+    }
+
+    function nextPeakChange(ms) {
+      const peak = isPeakAt(ms);
+      const base = beijingParts(ms);
+      for (let offset = 0; offset <= 21; offset += 1) {
+        for (const hour of [9, 12, 14, 18]) {
+          const candidate =
+            Date.UTC(base.year, base.month - 1, base.day + offset, hour) - BEIJING_OFFSET_MS;
+          if (candidate <= ms) continue;
+          if (isPeakAt(candidate) !== peak) return candidate;
+        }
+      }
+      return 0;
     }
 
     function createStore() {
@@ -350,6 +470,15 @@ window.__ModuleLoader__.load({
         () => locale.subscribe(() => setRevision(locale.getLocale().revision)),
         [locale],
       );
+    }
+
+    function useNow(intervalMs) {
+      const [now, setNow] = React.useState(() => Date.now());
+      React.useEffect(() => {
+        const interval = window.setInterval(() => setNow(Date.now()), intervalMs);
+        return () => window.clearInterval(interval);
+      }, [intervalMs]);
+      return now;
     }
 
     function LeafIcon({ size }) {
@@ -503,10 +632,40 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function TokenPeakChip() {
+          useLocaleRevision(locale);
+          const now = useNow(30 * 1000);
+          const t = locale.bind(NS);
+          const peak = isPeakAt(now);
+          const change = nextPeakChange(now);
+          const eta = formatMinutes(Math.max(1, Math.round((change - now) / 60000)), t);
+          const title = peak
+            ? t('token.titlePeak', { duration: eta })
+            : t('token.titleOff', { duration: eta });
+
+          return h(
+            'div',
+            {
+              className: peak ? 'dhu-chip dhu-chip--peak' : 'dhu-chip dhu-chip--off',
+              title,
+              'aria-label': title,
+            },
+            h('span', { className: 'dhu-dot', 'aria-hidden': true }),
+            h('span', null, peak ? t('token.peak') : t('token.off')),
+          );
+        }
+
         ctx.slots.inject('conversation.session.header.utilities', () =>
           ctx.slots.register(
             { name: 'conversation.session.header.utilities', id: 'health-usage', order: 20 },
             UsagePill,
+          ),
+        );
+
+        ctx.slots.inject('conversation.session.header.utilities', () =>
+          ctx.slots.register(
+            { name: 'conversation.session.header.utilities', id: 'health-usage.token', order: 21 },
+            TokenPeakChip,
           ),
         );
 
