@@ -117,6 +117,12 @@ ELECTRON_RUN_AS_NODE=1 "<DSH_ROOT>/DeepSeek Harness.exe" <脚本>
 - 变更记录见 [CHANGELOG.md](./CHANGELOG.md)（若有）；版本号遵循语义化版本。
 - 本项目不是 DeepSeek Harness 官方项目，也未获得 DeepSeek 或腾讯的任何背书。
 
+## 出处与原创性
+
+- 本项目代码为独立实现，不是任何既有插件的分支或拷贝；仅在行为上参考 DeepSeek Harness 官方文档与官方插件公开的扩展接口（`ctx` 服务、slot、`session/event` 事件、qqbot 传输层）。
+- 第三方依赖以 npm 包形式引用，不内嵌其源码；`node_modules` 不随仓库分发。
+- 若你认为本项目与某项目高度相似，请通过 Issue 指出，核实后会补充署名或移除相关代码。
+
 ## 免责声明
 
 1. **非官方**：本项目为个人开发，与 DeepSeek、腾讯 QQ 及其关联公司无隶属或合作关系，未获其授权或背书。
