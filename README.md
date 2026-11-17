@@ -110,3 +110,31 @@ ELECTRON_RUN_AS_NODE=1 "<DSH_ROOT>/DeepSeek Harness.exe" <脚本>
 ```
 
 本机已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑本仓库能识别的检查（ruff / metadata / 编译 / pytest），失败即阻止推送；Node 侧脚本目前仍需手动跑。
+
+## 关于本项目
+
+- 个人自用工具的公开副本，按「够用、可读、可回滚」的原则维护；不承诺固定响应时间，也不保证兼容所有 DSH 版本。
+- 变更记录见 [CHANGELOG.md](./CHANGELOG.md)（若有）；版本号遵循语义化版本。
+- 本项目不是 DeepSeek Harness 官方项目，也未获得 DeepSeek 或腾讯的任何背书。
+
+## 免责声明
+
+1. **非官方**：本项目为个人开发，与 DeepSeek、腾讯 QQ 及其关联公司无隶属或合作关系，未获其授权或背书。
+2. **无担保**：软件按「现状」（AS IS）提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权及无错误运行。
+3. **自担风险**：使用或无法使用本软件所造成的任何直接、间接、附带、特殊或后果性损失（包括数据丢失、服务中断、账号受限、第三方费用等），作者不承担责任。请先在测试环境验证，涉及数据目录时先做备份。
+4. **会改动运行环境**：本插件在 DSH 进程内注册服务、工具与界面，可能读取/写入配置文件与数据目录；请自行评估对现有环境的影响。
+5. **合规责任在使用者**：使用者应自行遵守所在地区法律、平台服务条款（包括 QQ 开放平台条款）、隐私与数据保护要求；不得将本软件用于骚扰、群发、绕过风控、批量注册或其他违规用途。
+6. **第三方服务**：涉及第三方 API（如 QQ 开放平台、DeepSeek API）时，其费用、配额与条款由使用者自行承担与遵守。
+7. **权利主张**：若你认为本项目包含你享有权利的代码或内容，请通过 GitHub Issues 联系；核实后将移除、改写或补充署名。
+8. **商标**：本项目不授予任何商标、品牌或标识的使用许可。
+
+### Disclaimer (English)
+
+This is an unofficial, personal project. It is provided "AS IS", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the software or the use or other dealings in the software. The plugin runs inside the DSH process and may read or write configuration and data files; evaluate it in a test environment first and keep backups. You are responsible for complying with applicable laws, platform terms of service and third-party API terms. Third-party services are billed and governed by their own providers. No trademark rights are granted. If you believe your code or rights are infringed, please open an issue and it will be reviewed.
+
+## 贡献与安全
+
+- 提交 PR 前请先跑本地门禁（见上文），说明动机与影响面；不要提交密钥、个人数据或机器路径。
+- 安全问题请通过 GitHub Security Advisory 私下报告，不要直接开公开 issue。
+- 本项目以个人维护为主，合并节奏取决于可用时间。
+
