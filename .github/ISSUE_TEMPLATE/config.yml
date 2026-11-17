@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: DeepSeek Harness 本体问题
+    url: https://github.com/deepseek-ai/dsh
+    about: 应用本体、模型、会话的问题请提到 DSH 主仓库
