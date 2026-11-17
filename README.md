@@ -93,3 +93,20 @@ locale/zh.json      插件页显示名（中文）
 icon.svg            36×36 图标
 test/               开发期冒烟测试（不随包发布）
 ```
+
+## 本地门禁
+
+CI 在 push 时会跑这些检查，等红叉出现已经晚了。推送前先在本机跑同一套：
+
+```bash
+node test/host-probe.test.mjs
+node test/client-logic.test.mjs
+```
+
+维护者本机没有独立 node，跑法是把 DSH 自带的 Electron 当 node 用：
+
+```bash
+ELECTRON_RUN_AS_NODE=1 "<DSH_ROOT>/DeepSeek Harness.exe" <脚本>
+```
+
+本机已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑本仓库能识别的检查（ruff / metadata / 编译 / pytest），失败即阻止推送；Node 侧脚本目前仍需手动跑。
