@@ -24,13 +24,14 @@ window.__ModuleLoader__.load({
 
     /* User switches and the daily limit. The defaults keep the 3-hour rule the
        plugin shipped with; the settings page below writes only this record. */
-    const DEFAULT_SETTINGS = { timerEnabled: true, chipEnabled: true, limitMinutes: 180 };
+    const DEFAULT_SETTINGS = { timerEnabled: true, chipEnabled: true, limitMinutes: 180, preIntervalMinutes: 45 };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
 
     /* One nudge per hour of use before the daily limit, then one every twenty
        minutes once the limit is exceeded. */
-    const PRE_REMINDER_MINUTES = 60;
+    const PRE_INTERVAL_MIN_MINUTES = 10;
+    const PRE_INTERVAL_MAX_MINUTES = 180;
     const POST_REMINDER_MINUTES = 20;
     const TICK_MS = 5000;
     const IDLE_MS = 30 * 60 * 1000;
@@ -413,6 +414,9 @@ window.__ModuleLoader__.load({
       'settings.timerHint': '只在 DSH 窗口可见且聚焦时计时；达到上限后弹出休息提醒。',
       'settings.limitTitle': '每日上限',
       'settings.limitHint': '到达后提醒休息，可设 30–720 分钟（默认 3 小时）。',
+      'settings.preIntervalTitle': '达到上限前的提醒间隔',
+      'settings.preIntervalHint':
+        '每格多久提醒一次，可设 10–180 分钟（默认 45 分钟）；达到上限后固定每 20 分钟。',
       'settings.chipTitle': 'API 峰时胶囊',
       'settings.chipHint': '在会话标题栏显示 DeepSeek 当前峰谷价格状态，仅限 DeepSeek 会话。',
       'settings.minutes': '分钟',
@@ -460,6 +464,9 @@ window.__ModuleLoader__.load({
       'settings.timerHint': 'Counts only while the DSH window is visible and focused. A rest reminder appears at the daily limit.',
       'settings.limitTitle': 'Daily limit',
       'settings.limitHint': 'Reminds you to rest when reached. 30–720 minutes (3 hours by default).',
+      'settings.preIntervalTitle': 'Reminder interval before the limit',
+      'settings.preIntervalHint':
+        'How often to nudge you before the daily limit. 10–180 minutes (45 by default); after the limit it stays at 20 minutes.',
       'settings.chipTitle': 'API peak chip',
       'settings.chipHint': 'Shows the live DeepSeek peak/off-peak status in the session header. DeepSeek sessions only.',
       'settings.minutes': 'min',
@@ -537,6 +544,11 @@ window.__ModuleLoader__.load({
       return Math.min(LIMIT_MAX_MINUTES, Math.max(LIMIT_MIN_MINUTES, stepped));
     }
 
+    function clampPreInterval(value) {
+      const stepped = Math.round(value / 5) * 5;
+      return Math.min(PRE_INTERVAL_MAX_MINUTES, Math.max(PRE_INTERVAL_MIN_MINUTES, stepped));
+    }
+
     function readSettings() {
       try {
         const raw = window.localStorage.getItem(SETTINGS_KEY);
@@ -544,10 +556,15 @@ window.__ModuleLoader__.load({
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
         const limit = Number(parsed.limitMinutes);
+        const preInterval = Number(parsed.preIntervalMinutes);
         return {
           timerEnabled: parsed.timerEnabled !== false,
           chipEnabled: parsed.chipEnabled !== false,
           limitMinutes: Number.isFinite(limit) && limit > 0 ? clampLimit(limit) : DEFAULT_SETTINGS.limitMinutes,
+          preIntervalMinutes:
+            Number.isFinite(preInterval) && preInterval > 0
+              ? clampPreInterval(preInterval)
+              : DEFAULT_SETTINGS.preIntervalMinutes,
         };
       } catch (error) {
         return { ...DEFAULT_SETTINGS };
@@ -571,10 +588,14 @@ window.__ModuleLoader__.load({
         next.timerEnabled = next.timerEnabled !== false;
         next.chipEnabled = next.chipEnabled !== false;
         next.limitMinutes = clampLimit(Number(next.limitMinutes) || DEFAULT_SETTINGS.limitMinutes);
+        next.preIntervalMinutes = clampPreInterval(
+          Number(next.preIntervalMinutes) || DEFAULT_SETTINGS.preIntervalMinutes,
+        );
         if (
           next.timerEnabled === state.timerEnabled &&
           next.chipEnabled === state.chipEnabled &&
-          next.limitMinutes === state.limitMinutes
+          next.limitMinutes === state.limitMinutes &&
+          next.preIntervalMinutes === state.preIntervalMinutes
         ) {
           return;
         }
@@ -597,6 +618,7 @@ window.__ModuleLoader__.load({
             timerEnabled: state.timerEnabled,
             chipEnabled: state.chipEnabled,
             limitMinutes: state.limitMinutes,
+            preIntervalMinutes: state.preIntervalMinutes,
           };
         },
         adopt(remote) {
@@ -606,6 +628,9 @@ window.__ModuleLoader__.load({
           if (typeof remote.chipEnabled === 'boolean') next.chipEnabled = remote.chipEnabled;
           if (Number.isFinite(Number(remote.limitMinutes))) {
             next.limitMinutes = clampLimit(Number(remote.limitMinutes));
+          }
+          if (Number.isFinite(Number(remote.preIntervalMinutes))) {
+            next.preIntervalMinutes = clampPreInterval(Number(remote.preIntervalMinutes));
           }
           if (Object.keys(next).length > 0) set(next);
         },
@@ -671,8 +696,8 @@ window.__ModuleLoader__.load({
     /* The reminder threshold in use-seconds: the largest hourly mark below the
        daily limit, or the limit plus whole twenty-minute steps once it is
        exceeded. Zero means no reminder is due yet. */
-    function reminderThresholdSec(usedSec, limitSec) {
-      const preStep = PRE_REMINDER_MINUTES * 60;
+    function reminderThresholdSec(usedSec, limitSec, preIntervalMinutes) {
+      const preStep = Math.max(1, preIntervalMinutes || DEFAULT_SETTINGS.preIntervalMinutes) * 60;
       const postStep = POST_REMINDER_MINUTES * 60;
       if (usedSec >= limitSec) {
         return limitSec + Math.floor((usedSec - limitSec) / postStep) * postStep;
@@ -690,7 +715,7 @@ window.__ModuleLoader__.load({
         const settings = settingsStore.getSnapshot();
         const limitMinutes = settings.limitMinutes;
         const limitSec = limitMinutes * 60;
-        const thresholdSec = reminderThresholdSec(current.usedSec, limitSec);
+        const thresholdSec = reminderThresholdSec(current.usedSec, limitSec, settings.preIntervalMinutes);
         return {
           usedSec: current.usedSec,
           limitSec,
@@ -751,8 +776,13 @@ window.__ModuleLoader__.load({
       function acknowledge() {
         const day = todayKey();
         const base = state.day === day ? state : freshState(day);
-        const limitSec = settingsStore.getSnapshot().limitMinutes * 60;
-        const thresholdSec = reminderThresholdSec(base.usedSec, limitSec);
+        const activeSettings = settingsStore.getSnapshot();
+        const limitSec = activeSettings.limitMinutes * 60;
+        const thresholdSec = reminderThresholdSec(
+          base.usedSec,
+          limitSec,
+          activeSettings.preIntervalMinutes,
+        );
         /* Close this tier only; the next hour (or twenty minutes once the limit
            is exceeded) brings the reminder back on its own. */
         sync(
@@ -792,6 +822,7 @@ window.__ModuleLoader__.load({
           const computed = snapshotOf(state);
           if (
             computed.limitSec === snapshot.limitSec &&
+            computed.reminderThresholdSec === snapshot.reminderThresholdSec &&
             computed.reminderVisible === snapshot.reminderVisible
           ) {
             return;
@@ -1287,10 +1318,15 @@ window.__ModuleLoader__.load({
           const snapshot = useStoreSnapshot(store);
           const t = locale.bind(NS);
           const [draft, setDraft] = React.useState(() => String(settings.limitMinutes));
+          const [draftPre, setDraftPre] = React.useState(() => String(settings.preIntervalMinutes));
 
           React.useEffect(() => {
             setDraft(String(settings.limitMinutes));
           }, [settings.limitMinutes]);
+
+          React.useEffect(() => {
+            setDraftPre(String(settings.preIntervalMinutes));
+          }, [settings.preIntervalMinutes]);
 
           const commitLimit = (raw) => {
             const value = Number(raw);
@@ -1301,6 +1337,17 @@ window.__ModuleLoader__.load({
             const limit = clampLimit(value);
             setDraft(String(limit));
             settingsStore.set({ limitMinutes: limit });
+          };
+
+          const commitPre = (raw) => {
+            const value = Number(raw);
+            if (!Number.isFinite(value)) {
+              setDraftPre(String(settings.preIntervalMinutes));
+              return;
+            }
+            const pre = clampPreInterval(value);
+            setDraftPre(String(pre));
+            settingsStore.set({ preIntervalMinutes: pre });
           };
 
           const usedMinutes = Math.floor(snapshot.usedSec / 60);
@@ -1359,6 +1406,38 @@ window.__ModuleLoader__.load({
                       if (event.key === 'Enter') {
                         event.preventDefault();
                         commitLimit(event.currentTarget.value);
+                      }
+                    },
+                  }),
+                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.preIntervalTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.preIntervalHint')),
+                ),
+                h(
+                  'div',
+                  { className: 'dhu-limit' },
+                  h('input', {
+                    type: 'number',
+                    className: 'dhu-number',
+                    min: PRE_INTERVAL_MIN_MINUTES,
+                    max: PRE_INTERVAL_MAX_MINUTES,
+                    step: 5,
+                    value: draftPre,
+                    'aria-label': t('settings.preIntervalTitle'),
+                    onChange: (event) => setDraftPre(event.target.value),
+                    onBlur: (event) => commitPre(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitPre(event.currentTarget.value);
                       }
                     },
                   }),

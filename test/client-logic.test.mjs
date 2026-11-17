@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
 const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
+const SETTINGS_KEY = '@local/dsh-health-usage/settings/v1';
 
 let failures = 0;
 function check(name, condition, detail) {
@@ -37,9 +38,10 @@ function bj(year, month, day, hour, minute = 0) {
   return Date.UTC(year, month - 1, day, hour, minute) - 8 * 3600 * 1000;
 }
 
-function makeHarness(initialState) {
+function makeHarness(initialState, initialSettings) {
   const storage = new Map();
   if (initialState) storage.set(STORAGE_KEY, JSON.stringify(initialState));
+  if (initialSettings) storage.set(SETTINGS_KEY, JSON.stringify(initialSettings));
 
   const clock = { now: Date.now(), intervals: [], timeouts: [], inputListeners: [] };
   const listeners = new Map();
@@ -295,30 +297,30 @@ scenario('crossing the limit shows the reminder and hides after acknowledging', 
   check('card hides after dismiss', reminder() === null);
 });
 
-scenario('hourly nudges before the limit and twenty-minute nudges after it', () => {
+scenario('default forty-five-minute nudges before the limit and twenty-minute nudges after it', () => {
   const pre = makeHarness({
     day: todayKey(),
-    usedSec: 3600 - 5,
+    usedSec: 2700 - 5,
     dismissed: false,
     ackedThroughSec: 0,
   });
   const preReminder = pre.component('shell.overlay', 'health-usage');
   pre.tick();
-  check('hourly reminder appears at one hour', preReminder() !== null);
+  check('reminder appears at forty-five minutes by default', preReminder() !== null);
   check('pre-limit copy is used', pre.texts(preReminder()).includes('reminder.titlePre'), pre.texts(preReminder()));
   pre.buttons(preReminder())[0].props.onClick();
-  check('acknowledge hides the hourly reminder', preReminder() === null);
-  check('acknowledge marks the one-hour tier', pre.read().ackedThroughSec === 3600, pre.read());
+  check('acknowledge hides the reminder', preReminder() === null);
+  check('acknowledge marks the forty-five-minute tier', pre.read().ackedThroughSec === 2700, pre.read());
 
   const two = makeHarness({
     day: todayKey(),
-    usedSec: 7200 - 5,
+    usedSec: 5400 - 5,
     dismissed: false,
-    ackedThroughSec: 3600,
+    ackedThroughSec: 2700,
   });
   const twoReminder = two.component('shell.overlay', 'health-usage');
   two.tick();
-  check('next hourly nudge at the two-hour mark', twoReminder() !== null);
+  check('next nudge at the ninety-minute mark', twoReminder() !== null);
 
   const over = makeHarness({
     day: todayKey(),
@@ -330,6 +332,15 @@ scenario('hourly nudges before the limit and twenty-minute nudges after it', () 
   over.tick();
   check('twenty-minute nudge after the limit', overReminder() !== null);
   check('over-limit copy is used', over.texts(overReminder()).includes('reminder.title'), over.texts(overReminder()));
+});
+
+scenario('the pre-limit interval is configurable', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false }, { preIntervalMinutes: 10 });
+  const reminder = h.component('shell.overlay', 'health-usage');
+  h.tick(60); // five minutes at 5 s per tick
+  check('no reminder before ten minutes', reminder() === null);
+  h.tick(60); // ten minutes
+  check('reminder appears at ten minutes', reminder() !== null);
 });
 
 scenario('token chip follows the Beijing peak schedule', () => {
@@ -401,9 +412,6 @@ scenario('settings switch the two surfaces and change the daily limit', () => {
   const reminder = h.component('shell.overlay', 'health-usage');
   const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
   const settingsPage = h.component('settings.section', 'health-usage');
-
-  h.clock.now = bj(2026, 11, 16, 9, 30);
-  h.tick();
 
   function inputs(tree) {
     const found = [];
