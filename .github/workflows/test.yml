@@ -14,8 +14,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Host probe (peak windows + holidays)
+      - name: Host state (normalize + merge)
         run: node test/host-probe.test.mjs
 
-      - name: Client logic (usage timer + peak chip)
+      - name: Client logic (usage timer + reminders)
         run: node test/client-logic.test.mjs
