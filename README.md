@@ -90,7 +90,7 @@ node test/client-logic.test.mjs
 ELECTRON_RUN_AS_NODE=1 "<DSH_ROOT>/DeepSeek Harness.exe" <脚本>
 ```
 
-本机已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑本仓库能识别的检查（ruff / metadata / 编译 / pytest），失败即阻止推送；Node 侧脚本目前仍需手动跑。
+本机已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑它认识的检查，失败即阻止推送；Node 侧的 `node --check` 与两套测试仍需手动跑。
 
 ## 关于本项目
 
