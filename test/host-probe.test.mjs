@@ -67,7 +67,7 @@ check(
     defaults.dismissed === false &&
     defaults.settings.timerEnabled === true &&
     defaults.settings.limitMinutes === 180 &&
-    defaults.settings.preIntervalMinutes === 45,
+    defaults.settings.preIntervalMinutes === 60,
   defaults,
 );
 
@@ -90,6 +90,25 @@ check(
 check(
   'merge resets on a new day',
   mergeUsageState(earlier, normalizeUsageState({ day: '2026-11-17', usedSec: 10 })).usedSec === 10,
+);
+/* A settings change is deliberate and carries a timestamp; a plain state flush
+   does not, so a tab with an old cached setting cannot revert it. */
+const stamped = { ...earlier, settings: { timerEnabled: true, limitMinutes: 180, preIntervalMinutes: 60 }, settingsChangedAt: 2000 };
+check(
+  'merge takes a newer settings change',
+  mergeUsageState(stamped, { ...later, settings: { timerEnabled: true, limitMinutes: 90, preIntervalMinutes: 30 }, settingsChangedAt: 3000 })
+    .settings.limitMinutes === 90,
+);
+check(
+  'merge ignores an untimestamped flush when settings were changed deliberately',
+  mergeUsageState(stamped, {
+    ...later,
+    settings: { timerEnabled: true, limitMinutes: 90, preIntervalMinutes: 45 },
+  }).settings.preIntervalMinutes === 60,
+);
+check(
+  'usage state keeps the settings timestamp',
+  normalizeUsageState({ day: '2026-11-16', usedSec: 1, settingsChangedAt: 1234 }).settingsChangedAt === 1234,
 );
 check('merge without an existing state takes the incoming one', mergeUsageState(null, later) === later);
 

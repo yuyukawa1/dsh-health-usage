@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const NS = 'health-usage';
     /* 本地存储键名沿用改名前的旧前缀，保证已有的时长与设置不丢。 */
     const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
-    const SETTINGS_KEY = '@local/dsh-health-usage/settings/v1';
+    const SETTINGS_KEY = '@local/dsh-health-usage/settings/v2';
 
     /* Today's counter and settings are persisted by the Host half, so that a new
        Web port (a new origin with an empty localStorage) keeps the same day.
@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
 
     /* The timer switch, the daily limit, and the pre-limit interval. The defaults keep the 3-hour rule the
        plugin shipped with; the settings page below writes only this record. */
-    const DEFAULT_SETTINGS = { timerEnabled: true, limitMinutes: 180, preIntervalMinutes: 45 };
+    const DEFAULT_SETTINGS = { timerEnabled: true, limitMinutes: 180, preIntervalMinutes: 60 };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
 
@@ -261,7 +261,7 @@ window.__ModuleLoader__.load({
       'settings.limitHint': '到达后提醒休息，可设 30–720 分钟（默认 3 小时）。',
       'settings.preIntervalTitle': '达到上限前的提醒间隔',
       'settings.preIntervalHint':
-        '每格多久提醒一次，可设 10–180 分钟（默认 45 分钟）；达到上限后固定每 20 分钟。',
+        '每格多久提醒一次，可设 10–180 分钟（默认 60 分钟）；达到上限后固定每 20 分钟。',
       'settings.minutes': '分钟',
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
@@ -287,7 +287,7 @@ window.__ModuleLoader__.load({
       'settings.limitHint': 'Reminds you to rest when reached. 30–720 minutes (3 hours by default).',
       'settings.preIntervalTitle': 'Reminder interval before the limit',
       'settings.preIntervalHint':
-        'How often to nudge you before the daily limit. 10–180 minutes (45 by default); after the limit it stays at 20 minutes.',
+        'How often to nudge you before the daily limit. 10–180 minutes (60 by default); after the limit it stays at 20 minutes.',
       'settings.minutes': 'min',
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
@@ -349,11 +349,12 @@ window.__ModuleLoader__.load({
     function readSettings() {
       try {
         const raw = window.localStorage.getItem(SETTINGS_KEY);
-        if (!raw) return { ...DEFAULT_SETTINGS };
+        if (!raw) return { ...DEFAULT_SETTINGS, settingsChangedAt: 0 };
         const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
+        if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS, settingsChangedAt: 0 };
         const limit = Number(parsed.limitMinutes);
         const preInterval = Number(parsed.preIntervalMinutes);
+        const changedAt = Number(parsed.settingsChangedAt);
         return {
           timerEnabled: parsed.timerEnabled !== false,
           limitMinutes: Number.isFinite(limit) && limit > 0 ? clampLimit(limit) : DEFAULT_SETTINGS.limitMinutes,
@@ -361,9 +362,10 @@ window.__ModuleLoader__.load({
             Number.isFinite(preInterval) && preInterval > 0
               ? clampPreInterval(preInterval)
               : DEFAULT_SETTINGS.preIntervalMinutes,
+          settingsChangedAt: Number.isFinite(changedAt) && changedAt > 0 ? Math.floor(changedAt) : 0,
         };
       } catch (error) {
-        return { ...DEFAULT_SETTINGS };
+        return { ...DEFAULT_SETTINGS, settingsChangedAt: 0 };
       }
     }
 
@@ -393,6 +395,7 @@ window.__ModuleLoader__.load({
         ) {
           return;
         }
+        next.settingsChangedAt = Date.now();
         state = next;
         persist();
         for (const listener of Array.from(listeners)) listener();
@@ -412,11 +415,12 @@ window.__ModuleLoader__.load({
             timerEnabled: state.timerEnabled,
             limitMinutes: state.limitMinutes,
             preIntervalMinutes: state.preIntervalMinutes,
+            settingsChangedAt: state.settingsChangedAt,
           };
         },
-        adopt(remote) {
+        adopt(remote, changedAt) {
           if (!remote || typeof remote !== 'object') return;
-          const next = {};
+          const next = { ...state };
           if (typeof remote.timerEnabled === 'boolean') next.timerEnabled = remote.timerEnabled;
           if (Number.isFinite(Number(remote.limitMinutes))) {
             next.limitMinutes = clampLimit(Number(remote.limitMinutes));
@@ -424,7 +428,19 @@ window.__ModuleLoader__.load({
           if (Number.isFinite(Number(remote.preIntervalMinutes))) {
             next.preIntervalMinutes = clampPreInterval(Number(remote.preIntervalMinutes));
           }
-          if (Object.keys(next).length > 0) set(next);
+          const stamp = Number(changedAt);
+          if (Number.isFinite(stamp) && stamp > 0) next.settingsChangedAt = Math.floor(stamp);
+          if (
+            next.timerEnabled === state.timerEnabled &&
+            next.limitMinutes === state.limitMinutes &&
+            next.preIntervalMinutes === state.preIntervalMinutes &&
+            next.settingsChangedAt === state.settingsChangedAt
+          ) {
+            return;
+          }
+          state = next;
+          persist();
+          for (const listener of Array.from(listeners)) listener();
         },
       };
     }
@@ -672,6 +688,7 @@ window.__ModuleLoader__.load({
             limitMinutes: settings.limitMinutes,
             preIntervalMinutes: settings.preIntervalMinutes,
           },
+          settingsChangedAt: settings.settingsChangedAt,
         };
       }
 
@@ -716,7 +733,7 @@ window.__ModuleLoader__.load({
           if (!remote || typeof remote !== 'object') return;
           /* The periodic poll only pulls counters so a tab whose settings have
              not been flushed yet does not revert the other tab's change. */
-          if (adoptSettings !== false) settingsStore.adopt(remote.settings);
+          if (adoptSettings !== false) settingsStore.adopt(remote.settings, remote.settingsChangedAt);
           store.adoptState(remote);
           schedule();
         } catch (error) {

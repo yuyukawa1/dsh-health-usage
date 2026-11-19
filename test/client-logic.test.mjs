@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
 const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
-const SETTINGS_KEY = '@local/dsh-health-usage/settings/v1';
+const SETTINGS_KEY = '@local/dsh-health-usage/settings/v2';
 
 let failures = 0;
 function check(name, condition, detail) {
@@ -297,30 +297,30 @@ scenario('crossing the limit shows the reminder and hides after acknowledging', 
   check('card hides after dismiss', reminder() === null);
 });
 
-scenario('default forty-five-minute nudges before the limit and twenty-minute nudges after it', () => {
+scenario('hourly nudges before the limit and twenty-minute nudges after it', () => {
   const pre = makeHarness({
     day: todayKey(),
-    usedSec: 2700 - 5,
+    usedSec: 3600 - 5,
     dismissed: false,
     ackedThroughSec: 0,
   });
   const preReminder = pre.component('shell.overlay', 'health-usage');
   pre.tick();
-  check('reminder appears at forty-five minutes by default', preReminder() !== null);
+  check('reminder appears at sixty minutes by default', preReminder() !== null);
   check('pre-limit copy is used', pre.texts(preReminder()).includes('reminder.titlePre'), pre.texts(preReminder()));
   pre.buttons(preReminder())[0].props.onClick();
   check('acknowledge hides the reminder', preReminder() === null);
-  check('acknowledge marks the forty-five-minute tier', pre.read().ackedThroughSec === 2700, pre.read());
+  check('acknowledge marks the sixty-minute tier', pre.read().ackedThroughSec === 3600, pre.read());
 
   const two = makeHarness({
     day: todayKey(),
-    usedSec: 5400 - 5,
+    usedSec: 7200 - 5,
     dismissed: false,
-    ackedThroughSec: 2700,
+    ackedThroughSec: 3600,
   });
   const twoReminder = two.component('shell.overlay', 'health-usage');
   two.tick();
-  check('next nudge at the ninety-minute mark', twoReminder() !== null);
+  check('next nudge at the two-hour mark', twoReminder() !== null);
 
   const over = makeHarness({
     day: todayKey(),
@@ -369,7 +369,7 @@ scenario('settings switch the timer and change the two intervals', () => {
   check('one switch and two interval fields', boxes.length === 1 && numbers.length === 2, fields.length);
   check('timer is on by default', boxes[0].props.checked === true);
   check('the limit defaults to 180 minutes', numbers[0].props.value === '180');
-  check('the pre-limit interval defaults to 45 minutes', numbers[1].props.value === '45');
+  check('the pre-limit interval defaults to 60 minutes', numbers[1].props.value === '60');
 
   check('under the default limit nothing reminds', reminder() === null);
 

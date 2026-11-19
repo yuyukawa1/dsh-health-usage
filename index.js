@@ -76,23 +76,32 @@ export function normalizeUsageState(payload) {
     settings: {
       timerEnabled: settings.timerEnabled !== false,
       limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 180,
-      preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 45,
+      preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 60,
     },
+    /* Set by the client only when the user changes a setting. Periodic state
+       flushes leave it out, so a tab cannot revert a deliberate change. */
+    settingsChangedAt: clampInteger(payload.settingsChangedAt, 0, 4102444800000) ?? 0,
     updatedAt: Date.now(),
   }
 }
 
 /* Two tabs post the same Host file; keep the same day's counters monotonic so a
-   tab that counted fewer seconds cannot lower the shared total. Settings still
-   take the latest write (changing them is deliberate). */
+   tab that counted fewer seconds cannot lower the shared total. Settings follow
+   the newest deliberate change: a plain state flush carries no timestamp and is
+   ignored unless neither side has one (older clients). */
 export function mergeUsageState(existing, incoming) {
   if (!existing || existing.day !== incoming.day) return incoming
+  const existingStamp = Number(existing.settingsChangedAt) || 0
+  const incomingStamp = Number(incoming.settingsChangedAt) || 0
+  const takeIncoming =
+    incomingStamp > existingStamp || (incomingStamp === 0 && existingStamp === 0)
   return {
     day: incoming.day,
     usedSec: Math.max(existing.usedSec, incoming.usedSec),
     ackedThroughSec: Math.max(existing.ackedThroughSec, incoming.ackedThroughSec),
     dismissed: existing.dismissed === true || incoming.dismissed === true,
-    settings: incoming.settings,
+    settings: takeIncoming ? incoming.settings : existing.settings ?? incoming.settings,
+    settingsChangedAt: Math.max(existingStamp, incomingStamp),
     updatedAt: Date.now(),
   }
 }
