@@ -40,11 +40,22 @@ window.__ModuleLoader__.load({
       preIntervalMinutes: 60,
       tokenAlertEnabled: true,
       tokenAlertMillion: 100,
+      taskWatchEnabled: true,
+      taskWarnMinutes: 30,
+      taskStopMinutes: 45,
     };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
     const TOKEN_ALERT_MIN_MILLION = 1;
     const TOKEN_ALERT_MAX_MILLION = 10000;
+    /* A single turn that runs too long gets a reminder, then the Host stops it.
+       The stop is always at least five minutes after the reminder. */
+    const TASK_WARN_MIN_MINUTES = 5;
+    const TASK_WARN_MAX_MINUTES = 180;
+    const TASK_STOP_MIN_MINUTES = 10;
+    const TASK_STOP_MAX_MINUTES = 240;
+    /* The banner counts up between Host polls (the Host supplies startedAt). */
+    const TASK_WATCH_TICK_MS = 15000;
     /* Acknowledging "don't remind me for this session" stores a count the
        session can never reach (100M × 1e9 tokens), so it stays muted. */
     const TOKEN_ALERT_MUTED_AT = 1e15;
@@ -326,11 +337,22 @@ window.__ModuleLoader__.load({
       'settings.tokenThresholdTitle': '提醒阈值',
       'settings.tokenThresholdHint': '默认 100，可设 1–10000（百万 tokens），到达即提醒。',
       'settings.million': '百万 tokens',
+      'settings.taskTitle': '单轮任务超时保护',
+      'settings.taskHint': '单个任务（一轮对话）跑太久时提醒，并在到达停止时间后自动停止这一轮。',
+      'settings.taskWarnTitle': '提醒时间',
+      'settings.taskWarnHint': '单轮运行超过该时长就提醒，可设 5–180 分钟（默认 30）。',
+      'settings.taskStopTitle': '自动停止时间',
+      'settings.taskStopHint':
+        '单轮运行超过该时长会自动停止，可设 10–240 分钟（默认 45），且至少比提醒时间晚 5 分钟。',
       'token.title': '本会话 Token 用量偏高',
       'token.body':
         '本会话已累计使用 {total} tokens，每再累计 {step} 会再提醒一次。会话越长，上下文越重、花费越高；建议新开会话继续，或先精简上下文。',
       'token.ack': '知道了',
       'token.mute': '本会话不再提醒',
+      'task.title': '这个任务跑得有点久了',
+      'task.body':
+        '这一轮已持续 {elapsed}，到 {stop} 会自动停止（还剩 {remain}）。如果快完成了可以等一等，否则现在叫停更省事。',
+      'task.ack': '知道了',
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
       'duration.m': '{minutes} 分钟',
@@ -363,11 +385,23 @@ window.__ModuleLoader__.load({
       'settings.tokenThresholdTitle': 'Reminder threshold',
       'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (100, i.e. 100M, by default).',
       'settings.million': 'M tokens',
+      'settings.taskTitle': 'Long-turn protection',
+      'settings.taskHint':
+        'Warns when a single turn runs too long, and stops that turn once it reaches the stop time.',
+      'settings.taskWarnTitle': 'Reminder after',
+      'settings.taskWarnHint': 'Reminds once one turn runs longer than this. 5–180 minutes (30 by default).',
+      'settings.taskStopTitle': 'Stop after',
+      'settings.taskStopHint':
+        'Stops the turn automatically once it runs this long. 10–240 minutes (45 by default), always at least 5 minutes after the reminder.',
       'token.title': 'This session is using a lot of tokens',
       'token.body':
         'This session has used {total} tokens, and each further {step} brings another nudge. Longer sessions mean heavier context and higher cost; consider starting a new session or trimming the context first.',
       'token.ack': 'Got it',
       'token.mute': "Don't remind me for this session",
+      'task.title': 'This task has been running for a while',
+      'task.body':
+        'This turn has run for {elapsed}; it stops automatically at {stop} ({remain} left). If it is nearly done, wait it out; otherwise stop it now.',
+      'task.ack': 'Got it',
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
       'duration.m': '{minutes}m',
@@ -430,6 +464,19 @@ window.__ModuleLoader__.load({
       return Math.min(TOKEN_ALERT_MAX_MILLION, Math.max(TOKEN_ALERT_MIN_MILLION, stepped));
     }
 
+    function clampTaskWarn(value) {
+      const stepped = Math.round(value / 5) * 5;
+      return Math.min(TASK_WARN_MAX_MINUTES, Math.max(TASK_WARN_MIN_MINUTES, stepped));
+    }
+
+    /* The Host enforces the same rule: the stop always trails the reminder by
+       at least five minutes, so the banner has a window to be seen. */
+    function clampTaskStop(value, warnMinutes) {
+      const floor = Math.max(TASK_STOP_MIN_MINUTES, warnMinutes + 5);
+      const stepped = Math.round(value / 5) * 5;
+      return Math.min(TASK_STOP_MAX_MINUTES, Math.max(floor, stepped));
+    }
+
     function readSettings() {
       try {
         const raw = window.localStorage.getItem(SETTINGS_KEY);
@@ -439,7 +486,13 @@ window.__ModuleLoader__.load({
         const limit = Number(parsed.limitMinutes);
         const preInterval = Number(parsed.preIntervalMinutes);
         const tokenMillion = Number(parsed.tokenAlertMillion);
+        const taskWarn = Number(parsed.taskWarnMinutes);
+        const taskStop = Number(parsed.taskStopMinutes);
         const changedAt = Number(parsed.settingsChangedAt);
+        const taskWarnMinutes =
+          Number.isFinite(taskWarn) && taskWarn > 0
+            ? clampTaskWarn(taskWarn)
+            : DEFAULT_SETTINGS.taskWarnMinutes;
         return {
           timerEnabled: parsed.timerEnabled !== false,
           limitMinutes: Number.isFinite(limit) && limit > 0 ? clampLimit(limit) : DEFAULT_SETTINGS.limitMinutes,
@@ -452,6 +505,12 @@ window.__ModuleLoader__.load({
             Number.isFinite(tokenMillion) && tokenMillion > 0
               ? clampTokenMillion(tokenMillion)
               : DEFAULT_SETTINGS.tokenAlertMillion,
+          taskWatchEnabled: parsed.taskWatchEnabled !== false,
+          taskWarnMinutes,
+          taskStopMinutes:
+            Number.isFinite(taskStop) && taskStop > 0
+              ? clampTaskStop(taskStop, taskWarnMinutes)
+              : clampTaskStop(DEFAULT_SETTINGS.taskStopMinutes, taskWarnMinutes),
           settingsChangedAt: Number.isFinite(changedAt) && changedAt > 0 ? Math.floor(changedAt) : 0,
         };
       } catch (error) {
@@ -482,12 +541,23 @@ window.__ModuleLoader__.load({
         next.tokenAlertMillion = clampTokenMillion(
           Number(next.tokenAlertMillion) || DEFAULT_SETTINGS.tokenAlertMillion,
         );
+        next.taskWatchEnabled = next.taskWatchEnabled !== false;
+        next.taskWarnMinutes = clampTaskWarn(
+          Number(next.taskWarnMinutes) || DEFAULT_SETTINGS.taskWarnMinutes,
+        );
+        next.taskStopMinutes = clampTaskStop(
+          Number(next.taskStopMinutes) || DEFAULT_SETTINGS.taskStopMinutes,
+          next.taskWarnMinutes,
+        );
         if (
           next.timerEnabled === state.timerEnabled &&
           next.limitMinutes === state.limitMinutes &&
           next.preIntervalMinutes === state.preIntervalMinutes &&
           next.tokenAlertEnabled === state.tokenAlertEnabled &&
-          next.tokenAlertMillion === state.tokenAlertMillion
+          next.tokenAlertMillion === state.tokenAlertMillion &&
+          next.taskWatchEnabled === state.taskWatchEnabled &&
+          next.taskWarnMinutes === state.taskWarnMinutes &&
+          next.taskStopMinutes === state.taskStopMinutes
         ) {
           return;
         }
@@ -513,6 +583,9 @@ window.__ModuleLoader__.load({
             preIntervalMinutes: state.preIntervalMinutes,
             tokenAlertEnabled: state.tokenAlertEnabled,
             tokenAlertMillion: state.tokenAlertMillion,
+            taskWatchEnabled: state.taskWatchEnabled,
+            taskWarnMinutes: state.taskWarnMinutes,
+            taskStopMinutes: state.taskStopMinutes,
             settingsChangedAt: state.settingsChangedAt,
           };
         },
@@ -532,6 +605,15 @@ window.__ModuleLoader__.load({
           if (Number.isFinite(Number(remote.tokenAlertMillion))) {
             next.tokenAlertMillion = clampTokenMillion(Number(remote.tokenAlertMillion));
           }
+          if (typeof remote.taskWatchEnabled === 'boolean') {
+            next.taskWatchEnabled = remote.taskWatchEnabled;
+          }
+          if (Number.isFinite(Number(remote.taskWarnMinutes))) {
+            next.taskWarnMinutes = clampTaskWarn(Number(remote.taskWarnMinutes));
+          }
+          if (Number.isFinite(Number(remote.taskStopMinutes))) {
+            next.taskStopMinutes = clampTaskStop(Number(remote.taskStopMinutes), next.taskWarnMinutes);
+          }
           const stamp = Number(changedAt);
           if (Number.isFinite(stamp) && stamp > 0) next.settingsChangedAt = Math.floor(stamp);
           if (
@@ -540,6 +622,9 @@ window.__ModuleLoader__.load({
             next.preIntervalMinutes === state.preIntervalMinutes &&
             next.tokenAlertEnabled === state.tokenAlertEnabled &&
             next.tokenAlertMillion === state.tokenAlertMillion &&
+            next.taskWatchEnabled === state.taskWatchEnabled &&
+            next.taskWarnMinutes === state.taskWarnMinutes &&
+            next.taskStopMinutes === state.taskStopMinutes &&
             next.settingsChangedAt === state.settingsChangedAt
           ) {
             return;
@@ -661,6 +746,62 @@ window.__ModuleLoader__.load({
         },
         mute(sessionId) {
           mark(sessionId, TOKEN_ALERT_MUTED_AT);
+        },
+      };
+    }
+
+    /* Live view of the Host's running turns. Nothing is persisted: the Host is
+       the only source of startedAt, and a closed Host simply leaves this empty.
+       Acknowledging hides the banner until the next turn starts. */
+    function createTaskWatchStore() {
+      let active = {};
+      let acknowledged = {};
+      const listeners = new Set();
+
+      function notify() {
+        for (const listener of Array.from(listeners)) listener();
+      }
+
+      function adopt(remote) {
+        const next = {};
+        if (remote && typeof remote === 'object') {
+          for (const [sessionId, entry] of Object.entries(remote)) {
+            if (!entry || typeof entry !== 'object') continue;
+            const startedAt = Number(entry.startedAt);
+            if (!Number.isFinite(startedAt) || startedAt <= 0) continue;
+            const warnMinutes = Number(entry.warnMinutes);
+            const stopMinutes = Number(entry.stopMinutes);
+            next[sessionId] = {
+              startedAt,
+              warnMinutes:
+                Number.isFinite(warnMinutes) && warnMinutes > 0
+                  ? warnMinutes
+                  : DEFAULT_SETTINGS.taskWarnMinutes,
+              stopMinutes:
+                Number.isFinite(stopMinutes) && stopMinutes > 0
+                  ? stopMinutes
+                  : DEFAULT_SETTINGS.taskStopMinutes,
+            };
+          }
+        }
+        if (JSON.stringify(next) === JSON.stringify(active)) return;
+        active = next;
+        notify();
+      }
+
+      return {
+        getSnapshot: () => ({ active, acknowledged }),
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+        adopt,
+        acknowledge(sessionId, startedAt) {
+          if (!sessionId) return;
+          acknowledged = { ...acknowledged, [sessionId]: startedAt };
+          notify();
         },
       };
     }
@@ -894,7 +1035,7 @@ window.__ModuleLoader__.load({
     /* Mirror today's counter and the settings into the Host's profile file so a
        changed Web port does not reset them. The browser keeps its localStorage
        copy; this sync merges on load and pushes debounced changes. */
-    function createHostSync(store, settingsStore) {
+    function createHostSync(store, settingsStore, taskWatchStore) {
       let timer = null;
       let stopped = false;
       let inFlight = false;
@@ -909,6 +1050,9 @@ window.__ModuleLoader__.load({
             preIntervalMinutes: settings.preIntervalMinutes,
             tokenAlertEnabled: settings.tokenAlertEnabled,
             tokenAlertMillion: settings.tokenAlertMillion,
+            taskWatchEnabled: settings.taskWatchEnabled,
+            taskWarnMinutes: settings.taskWarnMinutes,
+            taskStopMinutes: settings.taskStopMinutes,
           },
           settingsChangedAt: settings.settingsChangedAt,
         };
@@ -957,6 +1101,8 @@ window.__ModuleLoader__.load({
              not been flushed yet does not revert the other tab's change. */
           if (adoptSettings !== false) settingsStore.adopt(remote.settings, remote.settingsChangedAt);
           store.adoptState(remote);
+          /* Live watchdog state: the Host lists each running turn's start time. */
+          taskWatchStore.adopt(remote.activeTasks);
           schedule();
         } catch (error) {
           /* Keep the localStorage copy when the Host route is unavailable. */
@@ -1009,7 +1155,8 @@ window.__ModuleLoader__.load({
         const settingsStore = createSettingsStore();
         const store = createStore(settingsStore);
         const tokenAlertStore = createTokenAlertStore();
-        const hostSync = createHostSync(store, settingsStore);
+        const taskWatchStore = createTaskWatchStore();
+        const hostSync = createHostSync(store, settingsStore, taskWatchStore);
 
         ctx.effect(
           () => locale.register(NS, { zh: ZH, en: EN }),
@@ -1227,6 +1374,89 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function ClockIcon({ size }) {
+          return h(
+            'svg',
+            {
+              viewBox: '0 0 24 24',
+              width: size,
+              height: size,
+              fill: 'none',
+              stroke: 'currentColor',
+              strokeWidth: 1.7,
+              strokeLinecap: 'round',
+              strokeLinejoin: 'round',
+              'aria-hidden': true,
+            },
+            h('circle', { cx: 12, cy: 12, r: 8.5 }),
+            h('path', { d: 'M12 7.5V12l3 2' }),
+          );
+        }
+
+        /* One turn that has been running long enough to be worth a banner. The
+           Host owns the clock (start time and auto-stop), so this only reports
+           what the Host already tracks. */
+        function TaskWatchNotice({ sessionId }) {
+          const settings = useStoreSnapshot(settingsStore);
+          const watch = useStoreSnapshot(taskWatchStore);
+          useLocaleRevision(locale);
+          const [, setClock] = React.useState(0);
+          const task = sessionId ? watch.active[sessionId] : null;
+          /* Count up between polls; the Host only wakes me every minute. */
+          React.useEffect(() => {
+            if (!task) return undefined;
+            const timer = window.setInterval(() => setClock(Date.now()), TASK_WATCH_TICK_MS);
+            return () => window.clearInterval(timer);
+          }, [task]);
+          if (!settings.taskWatchEnabled || !task) return null;
+          const startedAt = Number(task.startedAt) || 0;
+          if (!startedAt || watch.acknowledged[sessionId] === startedAt) return null;
+          const warnMinutes = Number(task.warnMinutes) || settings.taskWarnMinutes;
+          const stopMinutes = Number(task.stopMinutes) || settings.taskStopMinutes;
+          const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+          const elapsedMinutes = Math.floor(elapsedSec / 60);
+          if (elapsedMinutes < warnMinutes) return null;
+          const remainingMinutes = Math.max(1, Math.ceil((stopMinutes * 60 - elapsedSec) / 60));
+          const t = locale.bind(NS);
+          return h(
+            'div',
+            {
+              className: 'dhu-notice',
+              role: 'alert',
+              'aria-labelledby': 'dhu-task-title',
+              'aria-describedby': 'dhu-task-body',
+            },
+            h('div', { className: 'dhu-card-badge' }, h(ClockIcon, { size: 17 })),
+            h(
+              'div',
+              { className: 'dhu-notice-copy' },
+              h('div', { className: 'dhu-card-title', id: 'dhu-task-title' }, t('task.title')),
+              h(
+                'div',
+                { className: 'dhu-card-body', id: 'dhu-task-body' },
+                t('task.body', {
+                  elapsed: formatMinutes(elapsedMinutes, t),
+                  stop: formatMinutes(stopMinutes, t),
+                  remain: formatMinutes(remainingMinutes, t),
+                }),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dhu-notice-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dhu-btn',
+                  onClick: () => taskWatchStore.acknowledge(sessionId, startedAt),
+                },
+                t('task.ack'),
+              ),
+            ),
+          );
+        }
+
         function SettingsPage() {
           useLocaleRevision(locale);
           const settings = useStoreSnapshot(settingsStore);
@@ -1235,6 +1465,12 @@ window.__ModuleLoader__.load({
           const [draft, setDraft] = React.useState(() => String(settings.limitMinutes));
           const [draftPre, setDraftPre] = React.useState(() => String(settings.preIntervalMinutes));
           const [draftToken, setDraftToken] = React.useState(() => String(settings.tokenAlertMillion));
+          const [draftTaskWarn, setDraftTaskWarn] = React.useState(() =>
+            String(settings.taskWarnMinutes),
+          );
+          const [draftTaskStop, setDraftTaskStop] = React.useState(() =>
+            String(settings.taskStopMinutes),
+          );
 
           React.useEffect(() => {
             setDraft(String(settings.limitMinutes));
@@ -1247,6 +1483,14 @@ window.__ModuleLoader__.load({
           React.useEffect(() => {
             setDraftToken(String(settings.tokenAlertMillion));
           }, [settings.tokenAlertMillion]);
+
+          React.useEffect(() => {
+            setDraftTaskWarn(String(settings.taskWarnMinutes));
+          }, [settings.taskWarnMinutes]);
+
+          React.useEffect(() => {
+            setDraftTaskStop(String(settings.taskStopMinutes));
+          }, [settings.taskStopMinutes]);
 
           const commitLimit = (raw) => {
             const value = Number(raw);
@@ -1279,6 +1523,28 @@ window.__ModuleLoader__.load({
             const million = clampTokenMillion(value);
             setDraftToken(String(million));
             settingsStore.set({ tokenAlertMillion: million });
+          };
+
+          const commitTaskWarn = (raw) => {
+            const value = Number(raw);
+            if (!Number.isFinite(value)) {
+              setDraftTaskWarn(String(settings.taskWarnMinutes));
+              return;
+            }
+            const warn = clampTaskWarn(value);
+            setDraftTaskWarn(String(warn));
+            settingsStore.set({ taskWarnMinutes: warn });
+          };
+
+          const commitTaskStop = (raw) => {
+            const value = Number(raw);
+            if (!Number.isFinite(value)) {
+              setDraftTaskStop(String(settings.taskStopMinutes));
+              return;
+            }
+            const stop = clampTaskStop(value, settings.taskWarnMinutes);
+            setDraftTaskStop(String(stop));
+            settingsStore.set({ taskStopMinutes: stop });
           };
 
           const usedMinutes = Math.floor(snapshot.usedSec / 60);
@@ -1425,6 +1691,88 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'dhu-unit' }, t('settings.million')),
                 ),
               ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.taskTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.taskHint')),
+                ),
+                h('input', {
+                  type: 'checkbox',
+                  className: 'dhu-check',
+                  checked: settings.taskWatchEnabled,
+                  'aria-label': t('settings.taskTitle'),
+                  onChange: (event) =>
+                    settingsStore.set({ taskWatchEnabled: event.target.checked }),
+                }),
+              ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.taskWarnTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.taskWarnHint')),
+                ),
+                h(
+                  'div',
+                  { className: 'dhu-limit' },
+                  h('input', {
+                    type: 'number',
+                    className: 'dhu-number',
+                    min: TASK_WARN_MIN_MINUTES,
+                    max: TASK_WARN_MAX_MINUTES,
+                    step: 5,
+                    value: draftTaskWarn,
+                    'aria-label': t('settings.taskWarnTitle'),
+                    onChange: (event) => setDraftTaskWarn(event.target.value),
+                    onBlur: (event) => commitTaskWarn(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitTaskWarn(event.currentTarget.value);
+                      }
+                    },
+                  }),
+                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.taskStopTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.taskStopHint')),
+                ),
+                h(
+                  'div',
+                  { className: 'dhu-limit' },
+                  h('input', {
+                    type: 'number',
+                    className: 'dhu-number',
+                    min: TASK_STOP_MIN_MINUTES,
+                    max: TASK_STOP_MAX_MINUTES,
+                    step: 5,
+                    value: draftTaskStop,
+                    'aria-label': t('settings.taskStopTitle'),
+                    onChange: (event) => setDraftTaskStop(event.target.value),
+                    onBlur: (event) => commitTaskStop(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitTaskStop(event.currentTarget.value);
+                      }
+                    },
+                  }),
+                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
+                ),
+              ),
             ),
           );
         }
@@ -1442,6 +1790,15 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'conversation.input.dock', id: 'token-usage', order: 5 },
             SessionTokenNotice,
+          ),
+        );
+
+        /* The long-turn banner rides the same dock: it is about the turn that
+           this session is running right now. */
+        ctx.slots.inject('conversation.input.dock', () =>
+          ctx.slots.register(
+            { name: 'conversation.input.dock', id: 'task-watch', order: 6 },
+            TaskWatchNotice,
           ),
         );
 

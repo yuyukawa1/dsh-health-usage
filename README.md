@@ -1,6 +1,6 @@
 # 健康使用提醒（Healthy usage breaks）
 
-一个 DSH Web UI 插件：统计你每天真正在 DSH 里的使用时长，达到每日上限（默认 3 小时）就提醒你起身休息；当某个会话累计的 token 用量又增加一个档位（默认每 100M tokens）时，也会在输入框上方提醒你及时新开会话。每日上限、上限之前的提醒间隔、会话 token 提醒与计时开关都可以在「设置 → 健康使用」里调整。API 峰谷胶囊已经拆到独立插件 [`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)。
+一个 DSH Web UI 插件：统计你每天真正在 DSH 里的使用时长，达到每日上限（默认 3 小时）就提醒你起身休息；当某个会话累计的 token 用量又增加一个档位（默认每 100M tokens）时，也会在输入框上方提醒你及时新开会话；某一次任务（一轮对话）跑得太久时，先提醒、再按设定时间自动停止这一轮。每日上限、上限之前的提醒间隔、会话 token 提醒、单轮任务超时保护与计时开关都可以在「设置 → 健康使用」里调整。API 峰谷胶囊已经拆到独立插件 [`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)。
 
 ## 它做什么
 
@@ -13,18 +13,22 @@
 - **会话 token 提醒**：单个会话的累计 token 用量（与输入框旁的用量胶囊同口径：未命中缓存的输入 + 缓存读 + 缓存写 + 输出）每再增加一个阈值（默认 100M tokens），就在输入框上方显示一条提示，建议新开会话或先精简上下文。可以选择：
   - 「知道了」：记住当前已确认的总量，等再增加一个阈值后才会再次出现；
   - 「本会话不再提醒」：这个会话之后不再提示，其他会话不受影响。
+- **单轮任务超时保护**：一次任务（一轮对话）运行超过提醒时间（默认 30 分钟）时，在输入框上方显示还剩多久会自动停止；超过自动停止时间（默认 45 分钟）后，由 Host 按正常「停止」的语义结束这一轮（排队中的消息保留）。可以先点「知道了」静音这一轮；本轮结束、下一轮开始时重新计时。停止只看这一轮本身的运行时长，与前台计时、token 用量互不影响。
 
 ## 开关与设置
 
-设置 → **健康使用** 里有两个开关和三个数值设置，改完立即生效：
+设置 → **健康使用** 里有三个开关和五个数值设置，改完立即生效：
 
 - **每日计时与休息提醒**：关掉后不再计时、不再显示标题栏胶囊、也不弹休息提醒；已经累计的今日时长保留，重新打开后继续。
 - **每日上限**：30–720 分钟，默认 180 分钟（3 小时）；输入后按回车或点别处生效。
 - **达到上限前的提醒间隔**：10–180 分钟，默认 60 分钟；达到上限后固定每 20 分钟提醒一次。
 - **会话 Token 用量提醒**：关掉后不再显示会话 token 提示；默认开启。
 - **提醒阈值**：1–10000（百万 tokens，按 10 取整），默认 100，即 100M tokens；改阈值后按新的步长重新判断。
+- **单轮任务超时保护**：关掉后不再提醒、也不会自动停止；默认开启。
+- **提醒时间**：5–180 分钟，默认 30；单轮运行超过该时长就在输入框上方提醒。
+- **自动停止时间**：10–240 分钟，默认 45；单轮运行超过该时长会自动停止这一轮，并且至少比提醒时间晚 5 分钟。
 
-开关、数值和今日计时由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器里只留一份缓存；换端口、重启、换浏览器配置都会恢复同一天的数据。会话 token 的「已确认/已静音」记录只存在当前浏览器的 localStorage 里。
+开关、数值和今日计时由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器里只留一份缓存；换端口、重启、换浏览器配置都会恢复同一天的数据。会话 token 的「已确认/已静音」记录只存在当前浏览器的 localStorage 里；正在运行的任务列表只活在 Host 内存与页面缓存里，不写盘，重启后从当前状态重新计时。
 
 ## API 峰谷
 
@@ -44,6 +48,8 @@
 - Host 状态文件按 profile 存：不同 profile 各算各的。
 - 会话 token 的「知道了」和「本会话不再提醒」只记在浏览器 localStorage（`@local/dsh-health-usage/token-alerts/v1`），清空浏览器数据或换一个 origin 后会重新提醒；Host 端只同步设置。
 - token 用量读的是官方 `tokenUsage` 投影，统计从会话开始累计的消耗；如果宿主版本不提供该投影，提醒只是不出现，不影响计时与休息提醒。
+- 单轮任务超时保护依赖 `session/event` 的 `turn/start` / `turn/end` 事件：提醒与停止以 Host 记录的开始时间为准，页面通过 `/dsh-health-usage/state` 的 `activeTasks` 字段取数（只活在 Host 内存，DSH 重启即丢），因此打开页面或切回页面后最多约 60 秒才能对齐；「知道了」只静音当前这一轮，刷新页面会恢复提示。
+- 任务横幅只在当前会话的输入框上方显示；自动停止只作用于这一轮本身，不删除会话、不改动排队的消息。
 
 ## 调整阈值
 
@@ -59,6 +65,11 @@ const LIMIT_MIN_MINUTES = 30;      // 每日上限可设的最小值（分钟）
 const LIMIT_MAX_MINUTES = 720;     // 每日上限可设的最大值（分钟）
 const TOKEN_ALERT_MIN_MILLION = 1;    // 会话 token 提醒阈值可设的最小值（百万）
 const TOKEN_ALERT_MAX_MILLION = 10000; // 会话 token 提醒阈值可设的最大值（百万）
+const TASK_WATCH_WARN_MIN_MINUTES = 5;   // 单轮任务提醒时间可设的最小值（分钟）
+const TASK_WATCH_WARN_MAX_MINUTES = 180; // 单轮任务提醒时间可设的最大值（分钟）
+const TASK_WATCH_STOP_MIN_MINUTES = 10;  // 单轮任务自动停止时间可设的最小值（分钟）
+const TASK_WATCH_STOP_MAX_MINUTES = 240; // 单轮任务自动停止时间可设的最大值（分钟）
+const TASK_WATCH_TICK_MS = 15 * 1000;    // Host 检查超时任务的间隔
 ```
 
 修改后刷新一次 DSH 页面即可生效（本插件以 link 方式安装，无需重新安装）。
@@ -74,8 +85,8 @@ const TOKEN_ALERT_MAX_MILLION = 10000; // 会话 token 提醒阈值可设的最�
 ```text
 package.json        插件清单（bundle patch + Client 入口）
 cordis.patch.yml    安装时插入的 Host 行
-index.js            Host half：持久化当日计时与设置（`/dsh-health-usage/state`）
-client.js           计时、存储（Host + localStorage 缓存）、文案、胶囊、休息卡片与会话 token 横幅
+index.js            Host half：持久化当日计时与设置、跟踪单轮任务超时（`/dsh-health-usage/state`）
+client.js           计时、存储（Host + localStorage 缓存）、文案、胶囊、休息卡片、会话 token 横幅与单轮任务横幅
 locale/en.json      插件页显示名（英文）
 locale/zh.json      插件页显示名（中文）
 icon.svg            36×36 图标

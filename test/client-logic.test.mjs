@@ -39,7 +39,7 @@ function bj(year, month, day, hour, minute = 0) {
   return Date.UTC(year, month - 1, day, hour, minute) - 8 * 3600 * 1000;
 }
 
-function makeHarness(initialState, initialSettings) {
+function makeHarness(initialState, initialSettings, hostState) {
   const storage = new Map();
   if (initialState) storage.set(STORAGE_KEY, JSON.stringify(initialState));
   if (initialSettings) storage.set(SETTINGS_KEY, JSON.stringify(initialSettings));
@@ -102,6 +102,13 @@ function makeHarness(initialState, initialSettings) {
       clock.timeouts[id - 1] = null;
     },
     focus() {},
+    fetch:
+      hostState === undefined
+        ? undefined
+        : async (_url, options) => {
+            if (options && options.method === 'POST') return { ok: true, json: async () => ({}) };
+            return { ok: true, json: async () => hostState };
+          },
   };
 
   let loaded = null;
@@ -367,12 +374,15 @@ scenario('settings switch the timer and change the two intervals', () => {
   const fields = inputs(first);
   const boxes = fields.filter((field) => field.props.type === 'checkbox');
   const numbers = fields.filter((field) => field.props.type === 'number');
-  check('two switches and three fields', boxes.length === 2 && numbers.length === 3, fields.length);
+  check('three switches and five fields', boxes.length === 3 && numbers.length === 5, fields.length);
   check('timer is on by default', boxes[0].props.checked === true);
   check('session token reminders are on by default', boxes[1].props.checked === true);
+  check('long-turn protection is on by default', boxes[2].props.checked === true);
   check('the limit defaults to 180 minutes', numbers[0].props.value === '180');
   check('the pre-limit interval defaults to 60 minutes', numbers[1].props.value === '60');
   check('the token threshold defaults to 100 million', numbers[2].props.value === '100');
+  check('the long-turn reminder defaults to 30 minutes', numbers[3].props.value === '30');
+  check('the long-turn stop defaults to 45 minutes', numbers[4].props.value === '45');
 
   check('under the default limit nothing reminds', reminder() === null);
 
@@ -472,6 +482,97 @@ scenario('the token threshold and switch are configurable', () => {
   check('the committed threshold shows in the field', updated.props.value === '20', updated.props.value);
   check('the new threshold controls the nudge', view(20000000) !== null);
   check('below the new threshold nothing shows', view(19999999) === null);
+});
+
+function inputsOf(tree) {
+  const found = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'input') found.push(node);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
+  return found;
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function scenarioAsync(title, run) {
+  console.log('\n# ' + title);
+  await run();
+}
+
+await scenarioAsync('a long turn is nudged, then disappears with its turn', async () => {
+  const startedAt = bj(2026, 11, 19, 10, 0);
+  const host = {
+    day: todayKey(),
+    usedSec: 0,
+    activeTasks: { s1: { startedAt, warnMinutes: 30, stopMinutes: 45 } },
+  };
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false }, undefined, host);
+  const notice = h.component('conversation.input.dock', 'task-watch');
+  const settingsPage = h.component('settings.section', 'health-usage');
+  const at = (minutes) => {
+    h.clock.now = startedAt + minutes * 60 * 1000;
+  };
+  await flush();
+
+  at(29);
+  check('under the reminder time nothing shows', notice({ sessionId: 's1' }) === null);
+  at(31);
+  const tree = notice({ sessionId: 's1' });
+  check(
+    'the banner appears after thirty minutes',
+    tree !== null && tree.props.className === 'dhu-notice',
+    tree,
+  );
+  check(
+    'the copy reports the elapsed and stop times',
+    h.texts(tree).some((text) => text.startsWith('task.body')),
+    h.texts(tree),
+  );
+  h.buttons(tree)[0].props.onClick();
+  check('acknowledging hides it for this turn', notice({ sessionId: 's1' }) === null);
+
+  host.activeTasks = { s1: { startedAt: startedAt + 3600000, warnMinutes: 30, stopMinutes: 45 } };
+  h.tick(12);
+  await flush();
+  at(91);
+  check('the next turn is nudged again', notice({ sessionId: 's1' }) !== null);
+
+  host.activeTasks = {};
+  h.tick(12);
+  await flush();
+  check('the banner clears when the turn ends', notice({ sessionId: 's1' }) === null);
+
+  host.activeTasks = { s1: { startedAt: startedAt + 7200000, warnMinutes: 30, stopMinutes: 45 } };
+  h.tick(12);
+  await flush();
+  at(151);
+  check('a running turn brings the banner back', notice({ sessionId: 's1' }) !== null);
+
+  inputsOf(settingsPage())
+    .filter((field) => field.props.type === 'checkbox')[2]
+    .props.onChange({ target: { checked: false } });
+  check('switching long-turn protection off hides it', notice({ sessionId: 's1' }) === null);
+  inputsOf(settingsPage())
+    .filter((field) => field.props.type === 'checkbox')[2]
+    .props.onChange({ target: { checked: true } });
+  check('switching it back on restores it', notice({ sessionId: 's1' }) !== null);
+
+  const numbers = inputsOf(settingsPage()).filter((field) => field.props.type === 'number');
+  numbers[4].props.onBlur({ target: { value: '60' } });
+  check(
+    'a committed stop time shows in the field',
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'number')[4].props.value ===
+      '60',
+  );
+  numbers[4].props.onBlur({ target: { value: '10' } });
+  check(
+    'the stop time stays at least five minutes after the reminder',
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'number')[4].props.value ===
+      '35',
+  );
 });
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));

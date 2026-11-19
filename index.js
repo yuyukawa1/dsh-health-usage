@@ -20,6 +20,15 @@ const LIMIT_MIN_MINUTES = 30
 const LIMIT_MAX_MINUTES = 720
 const TOKEN_ALERT_MIN_MILLION = 1
 const TOKEN_ALERT_MAX_MILLION = 10000
+/* One turn that keeps running gets a reminder, then is stopped. The stop is
+   always at least five minutes after the reminder so the banner has a window. */
+const TASK_WATCH_WARN_MIN_MINUTES = 5
+const TASK_WATCH_WARN_MAX_MINUTES = 180
+const TASK_WATCH_STOP_MIN_MINUTES = 10
+const TASK_WATCH_STOP_MAX_MINUTES = 240
+const TASK_WATCH_DEFAULT_WARN_MINUTES = 30
+const TASK_WATCH_DEFAULT_STOP_MINUTES = 45
+const TASK_WATCH_TICK_MS = 15 * 1000
 const MAX_USAGE_SECONDS = 24 * 60 * 60
 const MAX_STATE_BYTES = 8 * 1024
 
@@ -70,6 +79,16 @@ export function normalizeUsageState(payload) {
   const usedSec = clampInteger(payload.usedSec, 0, MAX_USAGE_SECONDS)
   if (day === null || usedSec === null) return null
   const settings = payload.settings && typeof payload.settings === 'object' ? payload.settings : {}
+  const taskWarnMinutes =
+    clampInteger(settings.taskWarnMinutes, TASK_WATCH_WARN_MIN_MINUTES, TASK_WATCH_WARN_MAX_MINUTES) ??
+    TASK_WATCH_DEFAULT_WARN_MINUTES
+  const taskStopRequested =
+    clampInteger(settings.taskStopMinutes, TASK_WATCH_STOP_MIN_MINUTES, TASK_WATCH_STOP_MAX_MINUTES) ??
+    TASK_WATCH_DEFAULT_STOP_MINUTES
+  const taskStopMinutes = Math.min(
+    TASK_WATCH_STOP_MAX_MINUTES,
+    Math.max(taskStopRequested, taskWarnMinutes + 5),
+  )
   return {
     day,
     usedSec,
@@ -86,6 +105,10 @@ export function normalizeUsageState(payload) {
         TOKEN_ALERT_MIN_MILLION,
         TOKEN_ALERT_MAX_MILLION,
       ) ?? 100,
+      /* A single turn that runs too long is reminded, then stopped. */
+      taskWatchEnabled: settings.taskWatchEnabled !== false,
+      taskWarnMinutes,
+      taskStopMinutes,
     },
     /* Set by the client only when the user changes a setting. Periodic state
        flushes leave it out, so a tab cannot revert a deliberate change. */
@@ -116,6 +139,89 @@ export function mergeUsageState(existing, incoming) {
 }
 
 export function apply(ctx) {
+  /* Started turns, per session: { startedAt }. Live-only, kept in memory — the
+     client shows the countdown from this, and the ticker stops a turn that
+     outlives the configured window. */
+  const startedTurns = new Map()
+
+  function taskSettings() {
+    return readUsageState()?.settings ?? null
+  }
+
+  function activeTasksPayload() {
+    const settings = taskSettings()
+    const tasks = {}
+    for (const [sessionId, entry] of startedTurns) {
+      tasks[sessionId] = {
+        startedAt: entry.startedAt,
+        warnMinutes: settings?.taskWarnMinutes ?? TASK_WATCH_DEFAULT_WARN_MINUTES,
+        stopMinutes: settings?.taskStopMinutes ?? TASK_WATCH_DEFAULT_STOP_MINUTES,
+      }
+    }
+    return tasks
+  }
+
+  function onSessionEvent(session, event) {
+    const type = event?.type ?? event?.event?.type
+    const sessionId = session?.header?.id ?? session?.id
+    if (!sessionId) return
+    /* Subagent turns are folded into the parent turn's elapsed time; stopping
+       one mid-flight would only silently break delegated work. */
+    if (session?.header?.origin === 'subagent') return
+    if (type === 'turn/start') {
+      startedTurns.set(sessionId, { startedAt: Date.now() })
+      return
+    }
+    if (type === 'turn/end') startedTurns.delete(sessionId)
+  }
+
+  /* The same cancel the session controller uses for its own Stop button:
+     keepInbox keeps the user's queued messages for the next turn. */
+  function stopLongTurn(sessionId) {
+    let agent = null
+    try {
+      agent = ctx.get?.('agents')?.get?.(sessionId) ?? null
+    } catch {
+      agent = null
+    }
+    if (!agent || agent.status !== 'running') return false
+    try {
+      agent.cancel({ kind: 'user' }, { keepInbox: true })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function watchTurns() {
+    if (startedTurns.size === 0) return
+    const settings = taskSettings()
+    if (settings !== null && settings.taskWatchEnabled === false) return
+    const stopMinutes = settings?.taskStopMinutes ?? TASK_WATCH_DEFAULT_STOP_MINUTES
+    const now = Date.now()
+    for (const [sessionId, entry] of Array.from(startedTurns)) {
+      if (now - entry.startedAt < stopMinutes * 60 * 1000) continue
+      const stopped = stopLongTurn(sessionId)
+      startedTurns.delete(sessionId)
+      if (stopped) {
+        ctx.logger?.info?.(
+          `[health-usage] 单轮任务超过 ${stopMinutes} 分钟，已自动停止会话 ${sessionId}`,
+        )
+      }
+    }
+  }
+
+  ctx.effect(() => {
+    const dispose = ctx.on('session/event', onSessionEvent)
+    return typeof dispose === 'function' ? dispose : undefined
+  }, name + ': turn watchdog')
+
+  ctx.effect(() => {
+    const timer = setInterval(watchTurns, TASK_WATCH_TICK_MS)
+    if (typeof timer.unref === 'function') timer.unref()
+    return () => clearInterval(timer)
+  }, name + ': turn watchdog timer')
+
   ctx.effect(() =>
     /* A resource route answers only GET/HEAD — the web server rejects other
        methods before matching — so this route owns the Node request to accept
@@ -136,7 +242,13 @@ export function apply(ctx) {
           response.end(JSON.stringify(body))
         }
         if (request.method === 'GET' || request.method === 'HEAD') {
-          sendJson(200, readUsageState() ?? {})
+          const state = readUsageState()
+          /* activeTasks is live-only; the normalizer ignores it on POST, so a
+             client flush can never persist the watchdog's memory. */
+          sendJson(200, {
+            ...(state ?? {}),
+            activeTasks: activeTasksPayload(),
+          })
           return
         }
         if (request.method !== 'POST') {

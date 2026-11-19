@@ -97,6 +97,79 @@ check(
       .tokenAlertEnabled === false,
 );
 check(
+  'long-turn protection defaults to on at 30/45 minutes',
+  defaults.settings.taskWatchEnabled === true &&
+    defaults.settings.taskWarnMinutes === 30 &&
+    defaults.settings.taskStopMinutes === 45,
+  defaults.settings,
+);
+const taskClamped = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 0,
+  settings: { taskWarnMinutes: 9999, taskStopMinutes: 9999 },
+});
+check(
+  'the long-turn bounds are clamped',
+  taskClamped.settings.taskWarnMinutes === 180 && taskClamped.settings.taskStopMinutes === 240,
+  taskClamped.settings,
+);
+const taskStopFloor = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 0,
+  settings: { taskWarnMinutes: 120, taskStopMinutes: 30 },
+});
+check(
+  'the stop time is always five minutes after the reminder',
+  taskStopFloor.settings.taskStopMinutes === 125,
+  taskStopFloor.settings,
+);
+check(
+  'only an explicit false switches long-turn protection off',
+  normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { taskWatchEnabled: 'no' } }).settings
+    .taskWatchEnabled === true &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { taskWatchEnabled: false } }).settings
+      .taskWatchEnabled === false,
+);
+check(
+  'merge keeps the newest long-turn settings',
+  mergeUsageState(
+    {
+      day: '2026-11-16',
+      usedSec: 1,
+      ackedThroughSec: 0,
+      dismissed: false,
+      settings: {
+        timerEnabled: true,
+        limitMinutes: 180,
+        preIntervalMinutes: 60,
+        tokenAlertEnabled: true,
+        tokenAlertMillion: 100,
+        taskWatchEnabled: true,
+        taskWarnMinutes: 30,
+        taskStopMinutes: 45,
+      },
+      settingsChangedAt: 2000,
+    },
+    {
+      day: '2026-11-16',
+      usedSec: 2,
+      ackedThroughSec: 0,
+      dismissed: false,
+      settings: {
+        timerEnabled: true,
+        limitMinutes: 90,
+        preIntervalMinutes: 20,
+        tokenAlertEnabled: true,
+        tokenAlertMillion: 100,
+        taskWatchEnabled: false,
+        taskWarnMinutes: 60,
+        taskStopMinutes: 90,
+      },
+      settingsChangedAt: 3000,
+    },
+  ).settings.taskWarnMinutes === 60,
+);
+check(
   'merge keeps the newest token settings',
   mergeUsageState(
     {
