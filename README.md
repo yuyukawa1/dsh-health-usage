@@ -70,6 +70,8 @@ client.js           计时、存储（Host + localStorage 缓存）、文案、�
 locale/en.json      插件页显示名（英文）
 locale/zh.json      插件页显示名（中文）
 icon.svg            36×36 图标
+CHANGELOG.md        版本变更记录
+.github/            CI（跑两套测试）与 issue / PR 模板
 test/               开发期冒烟测试（不随包发布）
 ```
 
