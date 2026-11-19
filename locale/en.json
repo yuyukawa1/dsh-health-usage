@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Healthy usage breaks",
-    "description": "Tracks your daily time in DSH, keeps today's total and the DeepSeek peak/off-peak window in the session header (hover for the rule and countdown), checks the official pricing window and holidays quarterly, and reminds you to rest after 3 hours."
+    "description": "Tracks your daily time in DSH and keeps today's total in the session header; nudges you at the configured interval before the limit and every 20 minutes after it, reminding you to get up and rest."
   }
 }

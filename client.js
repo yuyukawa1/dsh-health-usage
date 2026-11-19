@@ -2,13 +2,11 @@
  * Healthy usage breaks (Client half).
  *
  * Counts the time the DSH window is actually in use — visible, focused, and with
- * a recent interaction — accumulates it per local day, and shows a rest card
- * once the day passes three hours. A second, always-visible chip in the session
- * header shows whether DeepSeek currently bills at the peak or off-peak rate,
- * with a hover card for the rule, the countdown, and the last official check.
- * The usage counter stays in this browser profile's localStorage; the only
- * network traffic is the Host half's quarterly GET of the public pricing page
- * and holiday-calendar API.
+ * a recent interaction — accumulates it per local day, shows a rest card once the
+ * day passes the configured limit, and nudges at the configured interval before
+ * that limit. The usage counter lives in the Host profile file (localStorage is
+ * only a cache), and this half makes no network requests; the DeepSeek peak /
+ * off-peak chip moved to @yuyukawa1/dsh-peak-scheduler.
  */
 window.__ModuleLoader__.load({
   id: '@yuyukawa1/dsh-health-usage',
@@ -22,9 +20,17 @@ window.__ModuleLoader__.load({
     const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
     const SETTINGS_KEY = '@local/dsh-health-usage/settings/v1';
 
-    /* User switches and the daily limit. The defaults keep the 3-hour rule the
+    /* Today's counter and settings are persisted by the Host half, so that a new
+       Web port (a new origin with an empty localStorage) keeps the same day.
+       localStorage stays as the local cache and as the fallback when the route
+       is unavailable (old Host build, static file). */
+    const STATE_ROUTE = '/dsh-health-usage/state';
+    const HOST_SYNC_DEBOUNCE_MS = 20 * 1000;
+    const HOST_SYNC_POLL_MS = 60 * 1000;
+
+    /* The timer switch, the daily limit, and the pre-limit interval. The defaults keep the 3-hour rule the
        plugin shipped with; the settings page below writes only this record. */
-    const DEFAULT_SETTINGS = { timerEnabled: true, chipEnabled: true, limitMinutes: 180, preIntervalMinutes: 45 };
+    const DEFAULT_SETTINGS = { timerEnabled: true, limitMinutes: 180, preIntervalMinutes: 45 };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
 
@@ -35,55 +41,6 @@ window.__ModuleLoader__.load({
     const POST_REMINDER_MINUTES = 20;
     const TICK_MS = 5000;
     const IDLE_MS = 30 * 60 * 1000;
-
-    /* While the Host half checks the official pricing rule quarterly, the page
-       re-reads its verdict on mount and every six hours. */
-    const PROBE_ROUTE = '/dsh-health-usage/peak';
-    const PROBE_POLL_MS = 6 * 60 * 60 * 1000;
-    const PRICING_URL = 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing';
-
-    /* Today's counter and settings are persisted by the Host half, so that a new
-       Web port (a new origin with an empty localStorage) keeps the same day.
-       localStorage stays as the local cache and as the fallback when the route
-       is unavailable (old Host build, static file). */
-    const STATE_ROUTE = '/dsh-health-usage/state';
-    const HOST_SYNC_DEBOUNCE_MS = 20 * 1000;
-    const HOST_SYNC_POLL_MS = 60 * 1000;
-
-    /* DeepSeek time-of-day pricing (effective 2026-08-17): peak is Beijing time
-       Monday–Friday, 09:00–12:00 and 14:00–18:00, excluding Chinese statutory
-       holidays; every other moment is off-peak at half the peak price. */
-    const BEIJING_OFFSET_MS = 8 * 3600 * 1000;
-    const PEAK_WINDOWS = [
-      [9 * 60, 12 * 60],
-      [14 * 60, 18 * 60],
-    ];
-    /* Statutory holiday days (Beijing time) for 2026–2027, from the State
-       Council notices 国办发明电〔2025〕7号 and 国办发明电〔2026〕10号. Weekends
-       are off-peak on their own, so only weekday holidays need listing here.
-       The Host half syncs the public calendar quarterly and the page prefers
-       that synced set; this table stays as the offline fallback and is updated
-       when the next year's schedule is published. */
-    const CN_HOLIDAYS = new Set([
-      '2026-01-01', '2026-01-02', '2026-01-03',
-      '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19',
-      '2026-02-20', '2026-02-21', '2026-02-22', '2026-02-23',
-      '2026-04-04', '2026-04-05', '2026-04-06',
-      '2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05',
-      '2026-06-19', '2026-06-20', '2026-06-21',
-      '2026-09-25', '2026-09-26', '2026-09-27',
-      '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05',
-      '2026-10-06', '2026-10-07',
-      '2027-01-01', '2027-01-02', '2027-01-03',
-      '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09',
-      '2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13',
-      '2027-04-03', '2027-04-04', '2027-04-05',
-      '2027-05-01', '2027-05-02', '2027-05-03', '2027-05-04', '2027-05-05',
-      '2027-06-09',
-      '2027-09-15',
-      '2027-10-01', '2027-10-02', '2027-10-03', '2027-10-04', '2027-10-05',
-      '2027-10-06', '2027-10-07',
-    ]);
 
     const CSS = `
       .dhu-pill {
@@ -112,118 +69,6 @@ window.__ModuleLoader__.load({
       }
       .dhu-pill--over .dhu-ring {
         color: var(--dsw-alias-state-warn-primary);
-      }
-      .dhu-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 24px;
-        padding: 0 9px;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        box-sizing: border-box;
-        font-size: 12px;
-        font-weight: 600;
-        line-height: 1;
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
-        user-select: none;
-        flex: none;
-        align-self: center;
-      }
-      .dhu-chip--peak {
-        color: var(--dsw-alias-state-warn-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-        border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 34%, transparent);
-      }
-      .dhu-chip--off {
-        color: var(--dsw-alias-state-success-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);
-        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 34%, transparent);
-      }
-      .dhu-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: currentColor;
-        flex: none;
-      }
-      .dhu-chip {
-        cursor: pointer;
-      }
-      .dhu-chip:focus-visible {
-        outline: 2px solid var(--dsw-alias-brand-primary);
-        outline-offset: 2px;
-      }
-      .dhu-tip {
-        position: fixed;
-        width: 304px;
-        box-sizing: border-box;
-        padding: 12px 14px 11px;
-        border-radius: 12px;
-        border: 1px solid var(--dsw-alias-border-l1);
-        background: var(--dsw-alias-bg-layer-1);
-        color: var(--dsw-alias-label-primary);
-        font-size: 12px;
-        line-height: 1.5;
-        font-variant-numeric: tabular-nums;
-        pointer-events: none;
-        user-select: none;
-        animation: dhu-tip-in 0.14s ease-out;
-      }
-      @keyframes dhu-tip-in {
-        from { opacity: 0; transform: translateY(-3px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-      .dhu-tip--peak .dhu-tip-head {
-        color: var(--dsw-alias-state-warn-primary);
-      }
-      .dhu-tip--off .dhu-tip-head {
-        color: var(--dsw-alias-state-success-primary);
-      }
-      .dhu-tip-head {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 600;
-      }
-      .dhu-tip-count {
-        margin-top: 5px;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--dsw-alias-label-primary);
-      }
-      .dhu-tip-sep {
-        height: 1px;
-        margin: 9px 0 7px;
-        background: var(--dsw-alias-border-l1);
-      }
-      .dhu-tip-row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 2px 0;
-      }
-      .dhu-tip-key {
-        flex: none;
-        color: var(--dsw-alias-label-secondary);
-      }
-      .dhu-tip-val {
-        color: var(--dsw-alias-label-primary);
-        text-align: right;
-      }
-      .dhu-tip-note {
-        margin-top: 7px;
-        color: var(--dsw-alias-label-secondary);
-        font-size: 11px;
-        line-height: 1.5;
-      }
-      .dhu-tip-warn {
-        color: var(--dsw-alias-state-warn-primary);
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .dhu-tip { animation: none; }
       }
       .dhu-card {
         position: fixed;
@@ -417,34 +262,10 @@ window.__ModuleLoader__.load({
       'settings.preIntervalTitle': '达到上限前的提醒间隔',
       'settings.preIntervalHint':
         '每格多久提醒一次，可设 10–180 分钟（默认 45 分钟）；达到上限后固定每 20 分钟。',
-      'settings.chipTitle': 'API 峰时胶囊',
-      'settings.chipHint': '在会话标题栏显示 DeepSeek 当前峰谷价格状态，仅限 DeepSeek 会话。',
       'settings.minutes': '分钟',
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
       'duration.m': '{minutes} 分钟',
-      'token.peak': 'API 峰时 · 全价',
-      'token.off': 'API 空闲 · 5 折',
-      'token.titlePeak': '当前是 DeepSeek 高峰时段，token 按全价计费（北京时间周一至周五 09:00–12:00、14:00–18:00，法定节假日除外）。距离空闲时段还有 {duration}。',
-      'token.titleOff': '当前是 DeepSeek 空闲时段，token 按高峰价的 5 折计费。距离下一个高峰时段还有 {duration}。',
-      'token.shortPeak': '峰时 · 全价',
-      'token.shortOff': '空闲 · 5 折',
-      'token.tipPeakEta': '距离转为空闲还有 {duration}',
-      'token.tipOffEta': '距离转为高峰还有 {duration}',
-      'token.tipWindowsLabel': '峰时',
-      'token.tipOffLabel': '低谷',
-      'token.tipOffValue': '其余时段 · 5 折',
-      'token.tipHolidayLabel': '节假日',
-      'token.tipHolidayValue': '全天按空闲计费',
-      'token.tipTodayHoliday': '今天是{name}，全天按空闲计费',
-      'token.tipHolidayToday': '今天是法定节假日，全天按空闲计费',
-      'token.tipChecked': '规则核对 {date} · 每季度自动更新',
-      'token.tipCheckedMissing': '官网规则尚未核对',
-      'token.tipCheckFailed': '最近一次核对失败，暂用内置规则',
-      'token.tipHolidayFailed': '节假日同步失败，暂用内置 2026–2027 表',
-      'token.tipChanged': '官网时段可能已变：{windows}',
-      'token.tipChangedGeneric': '官网时段可能已变，点击胶囊查看价格页',
-      'token.openHint': '点击打开 DeepSeek 价格页',
     };
 
     const EN = {
@@ -467,34 +288,10 @@ window.__ModuleLoader__.load({
       'settings.preIntervalTitle': 'Reminder interval before the limit',
       'settings.preIntervalHint':
         'How often to nudge you before the daily limit. 10–180 minutes (45 by default); after the limit it stays at 20 minutes.',
-      'settings.chipTitle': 'API peak chip',
-      'settings.chipHint': 'Shows the live DeepSeek peak/off-peak status in the session header. DeepSeek sessions only.',
       'settings.minutes': 'min',
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
       'duration.m': '{minutes}m',
-      'token.peak': 'API peak · full price',
-      'token.off': 'API off-peak · half price',
-      'token.titlePeak': 'DeepSeek peak hours: tokens are billed at full price (Mon–Fri 09:00–12:00 and 14:00–18:00 Beijing time, excluding Chinese public holidays). Off-peak starts in {duration}.',
-      'token.titleOff': 'DeepSeek off-peak hours: tokens are billed at half the peak price. The next peak starts in {duration}.',
-      'token.shortPeak': 'Peak · full price',
-      'token.shortOff': 'Off-peak · half price',
-      'token.tipPeakEta': 'Off-peak starts in {duration}',
-      'token.tipOffEta': 'Peak starts in {duration}',
-      'token.tipWindowsLabel': 'Peak',
-      'token.tipOffLabel': 'Off-peak',
-      'token.tipOffValue': 'All other times · 50%',
-      'token.tipHolidayLabel': 'Holidays',
-      'token.tipHolidayValue': 'Off-peak all day',
-      'token.tipTodayHoliday': '{name} today: off-peak all day',
-      'token.tipHolidayToday': 'Public holiday today: off-peak all day',
-      'token.tipChecked': 'Rule checked {date} · refreshed quarterly',
-      'token.tipCheckedMissing': 'Official rule not checked yet',
-      'token.tipCheckFailed': 'Last check failed; using the built-in rule',
-      'token.tipHolidayFailed': 'Holiday sync failed; using the built-in 2026–2027 table',
-      'token.tipChanged': 'Official windows may have changed: {windows}',
-      'token.tipChangedGeneric': 'Official windows may have changed. Click the chip for the price page.',
-      'token.openHint': 'Click to open the DeepSeek pricing page',
     };
 
     function todayKey() {
@@ -559,7 +356,6 @@ window.__ModuleLoader__.load({
         const preInterval = Number(parsed.preIntervalMinutes);
         return {
           timerEnabled: parsed.timerEnabled !== false,
-          chipEnabled: parsed.chipEnabled !== false,
           limitMinutes: Number.isFinite(limit) && limit > 0 ? clampLimit(limit) : DEFAULT_SETTINGS.limitMinutes,
           preIntervalMinutes:
             Number.isFinite(preInterval) && preInterval > 0
@@ -586,14 +382,12 @@ window.__ModuleLoader__.load({
       function set(patch) {
         const next = { ...state, ...patch };
         next.timerEnabled = next.timerEnabled !== false;
-        next.chipEnabled = next.chipEnabled !== false;
         next.limitMinutes = clampLimit(Number(next.limitMinutes) || DEFAULT_SETTINGS.limitMinutes);
         next.preIntervalMinutes = clampPreInterval(
           Number(next.preIntervalMinutes) || DEFAULT_SETTINGS.preIntervalMinutes,
         );
         if (
           next.timerEnabled === state.timerEnabled &&
-          next.chipEnabled === state.chipEnabled &&
           next.limitMinutes === state.limitMinutes &&
           next.preIntervalMinutes === state.preIntervalMinutes
         ) {
@@ -616,7 +410,6 @@ window.__ModuleLoader__.load({
         exportSettings() {
           return {
             timerEnabled: state.timerEnabled,
-            chipEnabled: state.chipEnabled,
             limitMinutes: state.limitMinutes,
             preIntervalMinutes: state.preIntervalMinutes,
           };
@@ -625,7 +418,6 @@ window.__ModuleLoader__.load({
           if (!remote || typeof remote !== 'object') return;
           const next = {};
           if (typeof remote.timerEnabled === 'boolean') next.timerEnabled = remote.timerEnabled;
-          if (typeof remote.chipEnabled === 'boolean') next.chipEnabled = remote.chipEnabled;
           if (Number.isFinite(Number(remote.limitMinutes))) {
             next.limitMinutes = clampLimit(Number(remote.limitMinutes));
           }
@@ -644,53 +436,6 @@ window.__ModuleLoader__.load({
       if (hours === 0) return t('duration.m', { minutes });
       if (minutes === 0) return t('duration.h', { hours });
       return t('duration.hm', { hours, minutes });
-    }
-
-    function pad2(value) {
-      return String(value).padStart(2, '0');
-    }
-
-    function beijingParts(ms) {
-      const date = new Date(ms + BEIJING_OFFSET_MS);
-      const year = date.getUTCFullYear();
-      const month = date.getUTCMonth() + 1;
-      const day = date.getUTCDate();
-      return {
-        year,
-        month,
-        day,
-        weekday: date.getUTCDay(),
-        minutes: date.getUTCHours() * 60 + date.getUTCMinutes(),
-        key: year + '-' + pad2(month) + '-' + pad2(day),
-      };
-    }
-
-    function isHolidayKey(key, extraHolidays) {
-      if (CN_HOLIDAYS.has(key)) return true;
-      return extraHolidays instanceof Set && extraHolidays.has(key);
-    }
-
-    function isPeakAt(ms, extraHolidays) {
-      const parts = beijingParts(ms);
-      if (parts.weekday === 0 || parts.weekday === 6) return false;
-      if (isHolidayKey(parts.key, extraHolidays)) return false;
-      return PEAK_WINDOWS.some(
-        ([start, end]) => parts.minutes >= start && parts.minutes < end,
-      );
-    }
-
-    function nextPeakChange(ms, extraHolidays) {
-      const peak = isPeakAt(ms, extraHolidays);
-      const base = beijingParts(ms);
-      for (let offset = 0; offset <= 21; offset += 1) {
-        for (const hour of [9, 12, 14, 18]) {
-          const candidate =
-            Date.UTC(base.year, base.month - 1, base.day + offset, hour) - BEIJING_OFFSET_MS;
-          if (candidate <= ms) continue;
-          if (isPeakAt(candidate, extraHolidays) !== peak) return candidate;
-        }
-      }
-      return 0;
     }
 
     /* The reminder threshold in use-seconds: the largest hourly mark below the
@@ -910,15 +655,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function useNow(intervalMs) {
-      const [now, setNow] = React.useState(() => Date.now());
-      React.useEffect(() => {
-        const interval = window.setInterval(() => setNow(Date.now()), intervalMs);
-        return () => window.clearInterval(interval);
-      }, [intervalMs]);
-      return now;
-    }
-
     /* Mirror today's counter and the settings into the Host's profile file so a
        changed Web port does not reset them. The browser keeps its localStorage
        copy; this sync merges on load and pushes debounced changes. */
@@ -933,8 +669,8 @@ window.__ModuleLoader__.load({
           ...store.exportState(),
           settings: {
             timerEnabled: settings.timerEnabled,
-            chipEnabled: settings.chipEnabled,
             limitMinutes: settings.limitMinutes,
+            preIntervalMinutes: settings.preIntervalMinutes,
           },
         };
       }
@@ -1008,144 +744,6 @@ window.__ModuleLoader__.load({
       };
     }
 
-    /* The Host half's quarterly verdict: whether the published peak window still
-       equals the built-in one, and the statutory-holiday days it synced. */
-    function createProbeStore() {
-      const initial = {
-        status: 'idle',
-        checkedAt: null,
-        matched: null,
-        observedWindows: [],
-        holidays: null,
-        holidayNames: null,
-        source: PRICING_URL,
-        error: null,
-        holidayError: null,
-      };
-      let snapshot = initial;
-      const listeners = new Set();
-
-      function publish(next) {
-        snapshot = next;
-        for (const listener of Array.from(listeners)) listener();
-      }
-
-      async function load() {
-        if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
-        try {
-          const response = await window.fetch(PROBE_ROUTE, { cache: 'no-store' });
-          if (!response.ok) {
-            publish({ ...snapshot, status: response.status === 404 ? 'unavailable' : 'error' });
-            return;
-          }
-          const data = await response.json();
-          const holidays =
-            data && data.holidays && typeof data.holidays === 'object' ? data.holidays : {};
-          const status =
-            data.matched === false
-              ? 'changed'
-              : data.matched === true
-                ? 'ok'
-                : data.error
-                  ? 'error'
-                  : 'pending';
-          publish({
-            status,
-            checkedAt: Number.isFinite(data.checkedAt) ? data.checkedAt : null,
-            matched: data.matched === true ? true : data.matched === false ? false : null,
-            observedWindows: Array.isArray(data.observedWindows) ? data.observedWindows : [],
-            holidays: new Set(Object.keys(holidays)),
-            holidayNames: new Map(Object.entries(holidays)),
-            source: typeof data.source === 'string' ? data.source : PRICING_URL,
-            error: typeof data.error === 'string' ? data.error : null,
-            holidayError: typeof data.holidayError === 'string' ? data.holidayError : null,
-          });
-        } catch (error) {
-          publish({ ...snapshot, status: 'error' });
-        }
-      }
-
-      function start() {
-        load();
-        const interval = window.setInterval(load, PROBE_POLL_MS);
-        return () => window.clearInterval(interval);
-      }
-
-      return {
-        getSnapshot: () => snapshot,
-        subscribe(listener) {
-          listeners.add(listener);
-          return () => {
-            listeners.delete(listener);
-          };
-        },
-        start,
-      };
-    }
-
-    function useProbeSnapshot(probe) {
-      const [value, setValue] = React.useState(() => probe.getSnapshot());
-      React.useEffect(() => {
-        setValue(probe.getSnapshot());
-        return probe.subscribe(() => setValue(probe.getSnapshot()));
-      }, [probe]);
-      return value;
-    }
-
-    /* One rect, shared by the header chip and the root-level tooltip: the header
-       clips its own overflow, so the visible panel must live in shell.overlay. */
-    function createTipStore() {
-      let rect = null;
-      const listeners = new Set();
-
-      function publish(next) {
-        rect = next;
-        for (const listener of Array.from(listeners)) listener();
-      }
-
-      return {
-        get: () => rect,
-        show(target) {
-          if (target && typeof target.getBoundingClientRect === 'function') {
-            publish(target.getBoundingClientRect());
-          }
-        },
-        hide() {
-          if (rect !== null) publish(null);
-        },
-        subscribe(listener) {
-          listeners.add(listener);
-          return () => {
-            listeners.delete(listener);
-          };
-        },
-      };
-    }
-
-    function useTipRect(tip) {
-      const [value, setValue] = React.useState(() => tip.get());
-      React.useEffect(() => {
-        setValue(tip.get());
-        return tip.subscribe(() => setValue(tip.get()));
-      }, [tip]);
-      return value;
-    }
-
-    function formatWindows(windows) {
-      return (windows ?? [])
-        .map(
-          ([start, end]) =>
-            pad2(Math.floor(start / 60)) + ':' + pad2(start % 60) +
-            '–' +
-            pad2(Math.floor(end / 60)) + ':' + pad2(end % 60),
-        )
-        .join(' · ');
-    }
-
-    function formatProbeDate(ms) {
-      return beijingParts(ms).key;
-    }
-
     function LeafIcon({ size }) {
       return h(
         'svg',
@@ -1171,8 +769,6 @@ window.__ModuleLoader__.load({
         const locale = ctx.locale;
         const settingsStore = createSettingsStore();
         const store = createStore(settingsStore);
-        const probeStore = createProbeStore();
-        const tipStore = createTipStore();
         const hostSync = createHostSync(store, settingsStore);
 
         ctx.effect(
@@ -1191,8 +787,6 @@ window.__ModuleLoader__.load({
         ctx.effect(() => store.start(), PACKAGE + ': tracking');
 
         ctx.effect(() => hostSync.start(), PACKAGE + ': host state sync');
-
-        ctx.effect(() => probeStore.start(), PACKAGE + ': peak probe polling');
 
         function UsagePill() {
           const snapshot = useStoreSnapshot(store);
@@ -1444,221 +1038,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'dhu-unit' }, t('settings.minutes')),
                 ),
               ),
-              h(
-                'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.chipTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.chipHint')),
-                ),
-                h('input', {
-                  type: 'checkbox',
-                  className: 'dhu-check',
-                  checked: settings.chipEnabled,
-                  'aria-label': t('settings.chipTitle'),
-                  onChange: (event) => settingsStore.set({ chipEnabled: event.target.checked }),
-                }),
-              ),
             ),
-          );
-        }
-
-        /** DeepSeek official provider ids: deepseek-official (API key) and deepseek-account. */
-        function isDeepSeekProvider(provider) {
-          return typeof provider === 'string' && provider.toLowerCase().indexOf('deepseek') === 0;
-        }
-
-        /** Follow the Session's live model selection; null until the provider is known. */
-        function useModelSelection(directory) {
-          const [selection, setSelection] = React.useState(() =>
-            directory === undefined ? null : directory.store.getSnapshot().current,
-          );
-
-          React.useEffect(() => {
-            if (directory === undefined) return undefined;
-            const store = directory.store;
-            const sync = () => setSelection(store.getSnapshot().current);
-            sync();
-            const dispose = store.subscribe(sync);
-            return typeof dispose === 'function' ? dispose : undefined;
-          }, [directory]);
-
-          return selection;
-        }
-
-        function TokenPeakChip(props) {
-          useLocaleRevision(locale);
-          const now = useNow(30 * 1000);
-          const probe = useProbeSnapshot(probeStore);
-          const settings = useStoreSnapshot(settingsStore);
-          const directory = typeof props.loadDirectory === 'function' ? props.loadDirectory() : undefined;
-          const selection = useModelSelection(directory);
-          const t = locale.bind(NS);
-          const deepseek = isDeepSeekProvider(selection && selection.provider);
-          const peak = isPeakAt(now, probe.holidays);
-          const change = nextPeakChange(now, probe.holidays);
-          const eta = formatMinutes(Math.max(1, Math.round((change - now) / 60000)), t);
-          const title = peak
-            ? t('token.titlePeak', { duration: eta })
-            : t('token.titleOff', { duration: eta });
-          const openDocs = () => {
-            try {
-              window.open(PRICING_URL, '_blank', 'noopener,noreferrer');
-            } catch (error) {
-              /* A blocked popup leaves the tooltip as the only affordance. */
-            }
-          };
-
-          React.useEffect(() => () => tipStore.hide(), []);
-
-          /* DeepSeek-only pricing surface: other providers see no chip at all,
-             and the settings page can switch it off entirely. */
-          if (!settings.chipEnabled || !deepseek) return null;
-
-          return h(
-            'div',
-            {
-              className: [
-                'dhu-chip',
-                peak ? 'dhu-chip--peak' : 'dhu-chip--off',
-              ]
-                .filter(Boolean)
-                .join(' '),
-              tabIndex: 0,
-              role: 'button',
-              'aria-label': title + ' ' + t('token.openHint'),
-              'aria-describedby': 'dhu-token-tip',
-              title: undefined,
-              onMouseEnter: (event) => tipStore.show(event.currentTarget),
-              onMouseLeave: () => tipStore.hide(),
-              onFocus: (event) => tipStore.show(event.currentTarget),
-              onBlur: () => tipStore.hide(),
-              onClick: openDocs,
-              onKeyDown: (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  openDocs();
-                }
-              },
-            },
-            h('span', { className: 'dhu-dot', 'aria-hidden': true }),
-            h('span', null, peak ? t('token.peak') : t('token.off')),
-          );
-        }
-
-        function TokenTip() {
-          const settings = useStoreSnapshot(settingsStore);
-          const rect = useTipRect(tipStore);
-          if (!settings.chipEnabled) return null;
-          return rect ? h(TokenTipPanel, { rect }) : null;
-        }
-
-        function TokenTipPanel({ rect }) {
-          useLocaleRevision(locale);
-          const now = useNow(1000);
-          const probe = useProbeSnapshot(probeStore);
-          const t = locale.bind(NS);
-          const peak = isPeakAt(now, probe.holidays);
-          const change = nextPeakChange(now, probe.holidays);
-          const eta = formatMinutes(Math.max(1, Math.round((change - now) / 60000)), t);
-          const parts = beijingParts(now);
-          const holidayName = probe.holidayNames ? probe.holidayNames.get(parts.key) : undefined;
-          const holidayToday = isHolidayKey(parts.key, probe.holidays);
-          const width = 304;
-          const margin = 12;
-          const viewportWidth =
-            typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
-              ? window.innerWidth
-              : width + margin * 2;
-          const viewportHeight =
-            typeof window !== 'undefined' && Number.isFinite(window.innerHeight)
-              ? window.innerHeight
-              : 800;
-          const heightGuess = 210;
-          const left = Math.max(
-            margin,
-            Math.min(rect.left + rect.width / 2 - width / 2, viewportWidth - width - margin),
-          );
-          const below = rect.bottom + 10;
-          const above = rect.top - heightGuess - 10;
-          const top =
-            below + heightGuess <= viewportHeight - margin
-              ? below
-              : Math.max(margin, above);
-          const changedText = probe.observedWindows.length
-            ? t('token.tipChanged', { windows: formatWindows(probe.observedWindows) })
-            : t('token.tipChangedGeneric');
-
-          return h(
-            'div',
-            {
-              className: peak ? 'dhu-tip dhu-tip--peak' : 'dhu-tip dhu-tip--off',
-              id: 'dhu-token-tip',
-              role: 'tooltip',
-              style: { left: left + 'px', top: top + 'px' },
-            },
-            h(
-              'div',
-              { className: 'dhu-tip-head' },
-              h('span', { className: 'dhu-dot', 'aria-hidden': true }),
-              h('span', null, peak ? t('token.shortPeak') : t('token.shortOff')),
-            ),
-            h(
-              'div',
-              { className: 'dhu-tip-count' },
-              peak
-                ? t('token.tipPeakEta', { duration: eta })
-                : t('token.tipOffEta', { duration: eta }),
-            ),
-            h('div', { className: 'dhu-tip-sep' }),
-            h(
-              'div',
-              { className: 'dhu-tip-row' },
-              h('span', { className: 'dhu-tip-key' }, t('token.tipWindowsLabel')),
-              h('span', { className: 'dhu-tip-val' }, formatWindows(PEAK_WINDOWS)),
-            ),
-            h(
-              'div',
-              { className: 'dhu-tip-row' },
-              h('span', { className: 'dhu-tip-key' }, t('token.tipOffLabel')),
-              h('span', { className: 'dhu-tip-val' }, t('token.tipOffValue')),
-            ),
-            h(
-              'div',
-              { className: 'dhu-tip-row' },
-              h('span', { className: 'dhu-tip-key' }, t('token.tipHolidayLabel')),
-              h('span', { className: 'dhu-tip-val' }, t('token.tipHolidayValue')),
-            ),
-            holidayToday
-              ? h(
-                  'div',
-                  { className: 'dhu-tip-note' },
-                  holidayName
-                    ? t('token.tipTodayHoliday', { name: holidayName })
-                    : t('token.tipHolidayToday'),
-                )
-              : null,
-            h('div', { className: 'dhu-tip-sep' }),
-            probe.status === 'changed'
-              ? h('div', { className: 'dhu-tip-note dhu-tip-warn' }, changedText)
-              : null,
-            probe.error
-              ? h('div', { className: 'dhu-tip-note' }, t('token.tipCheckFailed'))
-              : null,
-            probe.holidayError
-              ? h('div', { className: 'dhu-tip-note' }, t('token.tipHolidayFailed'))
-              : null,
-            probe.status !== 'unavailable'
-              ? h(
-                  'div',
-                  { className: 'dhu-tip-note' },
-                  probe.checkedAt
-                    ? t('token.tipChecked', { date: formatProbeDate(probe.checkedAt) })
-                    : t('token.tipCheckedMissing'),
-                )
-              : null,
           );
         }
 
@@ -1669,32 +1049,7 @@ window.__ModuleLoader__.load({
           ),
         );
 
-        ctx.slots.inject('conversation.session.header.utilities', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.session.header.utilities',
-              id: 'health-usage.token',
-              order: 21,
-              /* The provider decides whether a DeepSeek-price chip applies at all.
-                 The model service may still be mounting when this seat renders, so
-                 resolve it lazily instead of freezing an initial lookup. */
-              inject: (sessionId) => ({
-                loadDirectory: () => {
-                  try {
-                    const models = ctx.get('modelDirectories');
-                    if (models === undefined) return undefined;
-                    return models.directoryFor(sessionId);
-                  } catch (error) {
-                    return undefined;
-                  }
-                },
-              }),
-            },
-            TokenPeakChip,
-          ),
-        );
-
-        /* The two switches and the daily limit live in Settings. */
+        /* The timer switch and the two intervals live in Settings. */
         ctx.slots.inject('settings.section', () =>
           ctx.slots.register(
             {
@@ -1706,14 +1061,6 @@ window.__ModuleLoader__.load({
             SettingsPage,
           ),
         );
-
-        ctx.slots.inject('shell.overlay', () =>
-          ctx.slots.register(
-            { name: 'shell.overlay', id: 'health-usage.token-tip', order: 59 },
-            TokenTip,
-          ),
-        );
-
         ctx.slots.inject('shell.overlay', () =>
           ctx.slots.register(
             { name: 'shell.overlay', id: 'health-usage', order: 60 },

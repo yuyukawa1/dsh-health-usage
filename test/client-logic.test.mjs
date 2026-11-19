@@ -343,74 +343,10 @@ scenario('the pre-limit interval is configurable', () => {
   check('reminder appears at ten minutes', reminder() !== null);
 });
 
-scenario('token chip follows the Beijing peak schedule', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
-  const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
-
-  h.clock.now = bj(2026, 11, 16, 9, 30); // Monday morning
-  let tree = chip();
-  check('weekday morning is peak', tree.props.className.includes('dhu-chip--peak'), tree.props.className);
-  check('chip names the peak price', h.texts(tree).includes('token.peak'), h.texts(tree));
-  check('peak aria label counts down to off-peak', tree.props['aria-label'].startsWith('token.titlePeak'), tree.props['aria-label']);
-  check('peak chip carries no native title', tree.props.title === undefined);
-
-  h.clock.now = bj(2026, 11, 16, 12, 30); // lunch break
-  tree = chip();
-  check('lunch break is off-peak', tree.props.className.includes('dhu-chip--off'), tree.props.className);
-  check('chip names the off-peak price', h.texts(tree).includes('token.off'), h.texts(tree));
-  check('off-peak aria label counts down to peak', tree.props['aria-label'].startsWith('token.titleOff'), tree.props['aria-label']);
-
-  h.clock.now = bj(2026, 11, 21, 10, 0); // Saturday
-  check('saturday is off-peak', chip().props.className.includes('dhu-chip--off'));
-
-  h.clock.now = bj(2026, 10, 1, 10, 0); // National Day, Thursday
-  check('statutory holiday is off-peak', chip().props.className.includes('dhu-chip--off'));
-
-  h.clock.now = bj(2027, 2, 8, 10, 0); // Spring Festival, Monday
-  check('spring festival is off-peak', chip().props.className.includes('dhu-chip--off'));
-
-  h.clock.now = bj(2026, 11, 16, 11, 59);
-  check('11:59 is still peak', chip().props.className.includes('dhu-chip--peak'));
-
-  h.clock.now = bj(2026, 11, 16, 12, 0);
-  check('12:00 is already off-peak', chip().props.className.includes('dhu-chip--off'));
-
-  h.clock.now = bj(2026, 11, 16, 18, 0);
-  check('18:00 is off-peak', chip().props.className.includes('dhu-chip--off'));
-});
-
-scenario('token chip only appears on DeepSeek providers', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
-  const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
-  h.clock.now = bj(2026, 11, 16, 9, 30);
-
-  h.model.provider = 'deepseek-official';
-  check('deepseek-official shows the chip', chip() !== null);
-
-  h.model.provider = 'deepseek-account';
-  check('deepseek-account shows the chip', chip() !== null);
-
-  h.model.provider = 'openai';
-  check('openai hides the chip', chip() === null);
-
-  h.model.provider = 'pi-ai';
-  check('pi-ai hides the chip', chip() === null);
-
-  h.model.provider = 'deepseek-official';
-  check('switching back restores the chip', chip() !== null);
-});
-
-scenario('token tooltip stays out of the tree until hovered', () => {
-  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
-  const tip = h.component('shell.overlay', 'health-usage.token-tip');
-  check('tooltip renders nothing without a hovered rect', tip() === null);
-});
-
-scenario('settings switch the two surfaces and change the daily limit', () => {
+scenario('settings switch the timer and change the two intervals', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 1800, dismissed: false });
   const pill = h.component('conversation.session.header.utilities', 'health-usage');
   const reminder = h.component('shell.overlay', 'health-usage');
-  const chip = h.component('conversation.session.header.utilities', 'health-usage.token');
   const settingsPage = h.component('settings.section', 'health-usage');
 
   function inputs(tree) {
@@ -429,13 +365,12 @@ scenario('settings switch the two surfaces and change the daily limit', () => {
   check('settings page shows today usage', h.texts(first).some((text) => text.startsWith('settings.today')), h.texts(first));
   const fields = inputs(first);
   const boxes = fields.filter((field) => field.props.type === 'checkbox');
-  const number = fields.find((field) => field.props.type === 'number');
-  check('two switches and one limit field', boxes.length === 2 && number !== undefined, fields.length);
+  const numbers = fields.filter((field) => field.props.type === 'number');
+  check('one switch and two interval fields', boxes.length === 1 && numbers.length === 2, fields.length);
   check('timer is on by default', boxes[0].props.checked === true);
-  check('chip is on by default', boxes[1].props.checked === true);
-  check('the limit defaults to 180 minutes', number.props.value === '180');
+  check('the limit defaults to 180 minutes', numbers[0].props.value === '180');
+  check('the pre-limit interval defaults to 45 minutes', numbers[1].props.value === '45');
 
-  const tip = h.component('shell.overlay', 'health-usage.token-tip');
   check('under the default limit nothing reminds', reminder() === null);
 
   boxes[0].props.onChange({ target: { checked: false } });
@@ -447,16 +382,10 @@ scenario('settings switch the two surfaces and change the daily limit', () => {
   check('switching the timer back on restores the pill', pill() !== null);
 
   inputs(settingsPage())
-    .find((field) => field.props.type === 'number')
+    .filter((field) => field.props.type === 'number')[0]
     .props.onBlur({ target: { value: '30' } });
   check('a thirty-minute limit brings the reminder up', reminder() !== null);
   check('the pill follows the new limit', pill().props.className.includes('dhu-pill--over'));
-
-  inputs(settingsPage())
-    .filter((field) => field.props.type === 'checkbox')[1]
-    .props.onChange({ target: { checked: false } });
-  check('switching the chip off hides it', chip() === null);
-  check('switching the chip off hides the tooltip', tip() === null);
 });
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
