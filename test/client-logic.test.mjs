@@ -16,6 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
 const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
 const SETTINGS_KEY = '@local/dsh-health-usage/settings/v2';
+const TOKEN_ALERTS_KEY = '@local/dsh-health-usage/token-alerts/v1';
 
 let failures = 0;
 function check(name, condition, detail) {
@@ -366,10 +367,12 @@ scenario('settings switch the timer and change the two intervals', () => {
   const fields = inputs(first);
   const boxes = fields.filter((field) => field.props.type === 'checkbox');
   const numbers = fields.filter((field) => field.props.type === 'number');
-  check('one switch and two interval fields', boxes.length === 1 && numbers.length === 2, fields.length);
+  check('two switches and three fields', boxes.length === 2 && numbers.length === 3, fields.length);
   check('timer is on by default', boxes[0].props.checked === true);
+  check('session token reminders are on by default', boxes[1].props.checked === true);
   check('the limit defaults to 180 minutes', numbers[0].props.value === '180');
   check('the pre-limit interval defaults to 60 minutes', numbers[1].props.value === '60');
+  check('the token threshold defaults to 100 million', numbers[2].props.value === '100');
 
   check('under the default limit nothing reminds', reminder() === null);
 
@@ -386,6 +389,89 @@ scenario('settings switch the timer and change the two intervals', () => {
     .props.onBlur({ target: { value: '30' } });
   check('a thirty-minute limit brings the reminder up', reminder() !== null);
   check('the pill follows the new limit', pill().props.className.includes('dhu-pill--over'));
+});
+
+scenario('a heavy session is nudged once per configured token step', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
+  const notice = h.component('conversation.input.dock', 'token-usage');
+  const view = (sessionId, total) =>
+    notice({
+      sessionId,
+      useProjection: () => ({
+        uncachedInputTokens: total,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        outputTokens: 0,
+      }),
+    });
+
+  check('under the threshold nothing shows', view('s1', 99999999) === null);
+  const tree = view('s1', 100000000);
+  check('the banner appears at 100M', tree !== null && tree.props.className === 'dhu-notice', tree);
+  check('the banner offers acknowledge and mute', h.buttons(tree).length === 2, h.buttons(tree).length);
+  check(
+    'every billing bucket counts toward the total',
+    view('s1', 42000000 + 45000000 + 8000000 + 5000000) !== null,
+  );
+
+  h.buttons(tree)[0].props.onClick();
+  check(
+    'acknowledge remembers the confirmed total',
+    JSON.parse(h.storage.get(TOKEN_ALERTS_KEY)).s1 === 100000000,
+    h.storage.get(TOKEN_ALERTS_KEY),
+  );
+  check('the banner hides after acknowledging', view('s1', 100000000) === null);
+  check('the banner returns one step later', view('s1', 200000000) !== null);
+  check('another session is nudged independently', view('s2', 200000000) !== null);
+
+  h.buttons(view('s1', 200000000))[1].props.onClick();
+  check('mute keeps that session quiet at any size', view('s1', 900000000) === null);
+  check('mute leaves other sessions alone', view('s2', 200000000) !== null);
+});
+
+scenario('the token threshold and switch are configurable', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false }, { tokenAlertMillion: 10 });
+  const notice = h.component('conversation.input.dock', 'token-usage');
+  const settingsPage = h.component('settings.section', 'health-usage');
+  const view = (total) =>
+    notice({
+      sessionId: 's1',
+      useProjection: () => ({
+        uncachedInputTokens: total,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        outputTokens: 0,
+      }),
+    });
+
+  function inputs(tree) {
+    const found = [];
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'input') found.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(tree);
+    return found;
+  }
+
+  check('a custom 10M threshold nudges at 10M', view(10000000) !== null);
+  check('a custom threshold still ignores smaller totals', view(9999999) === null);
+
+  inputs(settingsPage())
+    .filter((field) => field.props.type === 'checkbox')[1]
+    .props.onChange({ target: { checked: false } });
+  check('switching token reminders off hides the banner', view(20000000) === null);
+  inputs(settingsPage())
+    .filter((field) => field.props.type === 'checkbox')[1]
+    .props.onChange({ target: { checked: true } });
+
+  const numbers = inputs(settingsPage()).filter((field) => field.props.type === 'number');
+  numbers[2].props.onBlur({ target: { value: '20' } });
+  const updated = inputs(settingsPage()).filter((field) => field.props.type === 'number')[2];
+  check('the committed threshold shows in the field', updated.props.value === '20', updated.props.value);
+  check('the new threshold controls the nudge', view(20000000) !== null);
+  check('below the new threshold nothing shows', view(19999999) === null);
 });
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));

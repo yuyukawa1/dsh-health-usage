@@ -18,6 +18,8 @@ export const STATE_ROUTE = '/dsh-health-usage/state'
 
 const LIMIT_MIN_MINUTES = 30
 const LIMIT_MAX_MINUTES = 720
+const TOKEN_ALERT_MIN_MILLION = 1
+const TOKEN_ALERT_MAX_MILLION = 10000
 const MAX_USAGE_SECONDS = 24 * 60 * 60
 const MAX_STATE_BYTES = 8 * 1024
 
@@ -77,6 +79,13 @@ export function normalizeUsageState(payload) {
       timerEnabled: settings.timerEnabled !== false,
       limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 180,
       preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 60,
+      /* One session-token nudge per configured step; 100 means 100M tokens. */
+      tokenAlertEnabled: settings.tokenAlertEnabled !== false,
+      tokenAlertMillion: clampInteger(
+        settings.tokenAlertMillion,
+        TOKEN_ALERT_MIN_MILLION,
+        TOKEN_ALERT_MAX_MILLION,
+      ) ?? 100,
     },
     /* Set by the client only when the user changes a setting. Periodic state
        flushes leave it out, so a tab cannot revert a deliberate change. */

@@ -19,6 +19,9 @@ window.__ModuleLoader__.load({
     /* 本地存储键名沿用改名前的旧前缀，保证已有的时长与设置不丢。 */
     const STORAGE_KEY = '@local/dsh-health-usage/state/v1';
     const SETTINGS_KEY = '@local/dsh-health-usage/settings/v2';
+    /* Which sessions already confirmed a token nudge (and at how many tokens).
+       A huge acknowledged count mutes the session for good. */
+    const TOKEN_ALERTS_KEY = '@local/dsh-health-usage/token-alerts/v1';
 
     /* Today's counter and settings are persisted by the Host half, so that a new
        Web port (a new origin with an empty localStorage) keeps the same day.
@@ -28,11 +31,25 @@ window.__ModuleLoader__.load({
     const HOST_SYNC_DEBOUNCE_MS = 20 * 1000;
     const HOST_SYNC_POLL_MS = 60 * 1000;
 
-    /* The timer switch, the daily limit, and the pre-limit interval. The defaults keep the 3-hour rule the
-       plugin shipped with; the settings page below writes only this record. */
-    const DEFAULT_SETTINGS = { timerEnabled: true, limitMinutes: 180, preIntervalMinutes: 60 };
+    /* The timer switch, the daily limit, the pre-limit interval, and the
+       session-token nudge. The defaults keep the 3-hour rule the plugin shipped
+       with, plus one nudge per 100M tokens in a single session. */
+    const DEFAULT_SETTINGS = {
+      timerEnabled: true,
+      limitMinutes: 180,
+      preIntervalMinutes: 60,
+      tokenAlertEnabled: true,
+      tokenAlertMillion: 100,
+    };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
+    const TOKEN_ALERT_MIN_MILLION = 1;
+    const TOKEN_ALERT_MAX_MILLION = 10000;
+    /* Acknowledging "don't remind me for this session" stores a count the
+       session can never reach (100M × 1e9 tokens), so it stays muted. */
+    const TOKEN_ALERT_MUTED_AT = 1e15;
+    const TOKEN_ALERTS_MAX_SESSIONS = 200;
+    const TOKENS_PER_MILLION = 1000000;
 
     /* One nudge per hour of use before the daily limit, then one every twenty
        minutes once the limit is exceeded. */
@@ -234,11 +251,51 @@ window.__ModuleLoader__.load({
         font-size: 12px;
         color: var(--dsw-alias-label-secondary);
       }
+      /* The session-token nudge is an inline banner above the composer (the
+         dock clips overflow, so it deliberately is not a fixed card). */
+      .dhu-notice {
+        box-sizing: border-box;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin: 0 0 8px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid
+          color-mix(in srgb, var(--dsw-alias-state-warn-primary) 38%, var(--dsw-alias-border-l2));
+        background: color-mix(
+          in srgb,
+          var(--dsw-alias-state-warn-primary) 7%,
+          var(--dsw-alias-bg-layer-1)
+        );
+        color: var(--dsw-alias-label-primary);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .dhu-notice .dhu-card-badge {
+        width: 26px;
+        height: 26px;
+      }
+      .dhu-notice-copy {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .dhu-notice-actions {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
       @media (prefers-reduced-motion: reduce) {
         .dhu-card { animation: none; }
       }
       @media (max-width: 560px) {
         .dhu-card { top: 64px; }
+        .dhu-notice { flex-wrap: wrap; }
+        .dhu-notice-actions { width: 100%; justify-content: flex-end; }
       }
     `;
 
@@ -263,6 +320,17 @@ window.__ModuleLoader__.load({
       'settings.preIntervalHint':
         '每格多久提醒一次，可设 10–180 分钟（默认 60 分钟）；达到上限后固定每 20 分钟。',
       'settings.minutes': '分钟',
+      'settings.tokenTitle': '会话 Token 用量提醒',
+      'settings.tokenHint':
+        '单个会话累计 token 用量每再增加一个阈值就提醒一次，提醒你及时新开会话。',
+      'settings.tokenThresholdTitle': '提醒阈值',
+      'settings.tokenThresholdHint': '默认 100，可设 1–10000（百万 tokens），到达即提醒。',
+      'settings.million': '百万 tokens',
+      'token.title': '本会话 Token 用量偏高',
+      'token.body':
+        '本会话已累计使用 {total} tokens，每再累计 {step} 会再提醒一次。会话越长，上下文越重、花费越高；建议新开会话继续，或先精简上下文。',
+      'token.ack': '知道了',
+      'token.mute': '本会话不再提醒',
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
       'duration.m': '{minutes} 分钟',
@@ -289,6 +357,17 @@ window.__ModuleLoader__.load({
       'settings.preIntervalHint':
         'How often to nudge you before the daily limit. 10–180 minutes (60 by default); after the limit it stays at 20 minutes.',
       'settings.minutes': 'min',
+      'settings.tokenTitle': 'Session token reminders',
+      'settings.tokenHint':
+        'Nudges once each time one session gains another step of token usage, so you can start a fresh session in time.',
+      'settings.tokenThresholdTitle': 'Reminder threshold',
+      'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (100, i.e. 100M, by default).',
+      'settings.million': 'M tokens',
+      'token.title': 'This session is using a lot of tokens',
+      'token.body':
+        'This session has used {total} tokens, and each further {step} brings another nudge. Longer sessions mean heavier context and higher cost; consider starting a new session or trimming the context first.',
+      'token.ack': 'Got it',
+      'token.mute': "Don't remind me for this session",
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
       'duration.m': '{minutes}m',
@@ -346,6 +425,11 @@ window.__ModuleLoader__.load({
       return Math.min(PRE_INTERVAL_MAX_MINUTES, Math.max(PRE_INTERVAL_MIN_MINUTES, stepped));
     }
 
+    function clampTokenMillion(value) {
+      const stepped = Math.round(value / 10) * 10;
+      return Math.min(TOKEN_ALERT_MAX_MILLION, Math.max(TOKEN_ALERT_MIN_MILLION, stepped));
+    }
+
     function readSettings() {
       try {
         const raw = window.localStorage.getItem(SETTINGS_KEY);
@@ -354,6 +438,7 @@ window.__ModuleLoader__.load({
         if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS, settingsChangedAt: 0 };
         const limit = Number(parsed.limitMinutes);
         const preInterval = Number(parsed.preIntervalMinutes);
+        const tokenMillion = Number(parsed.tokenAlertMillion);
         const changedAt = Number(parsed.settingsChangedAt);
         return {
           timerEnabled: parsed.timerEnabled !== false,
@@ -362,6 +447,11 @@ window.__ModuleLoader__.load({
             Number.isFinite(preInterval) && preInterval > 0
               ? clampPreInterval(preInterval)
               : DEFAULT_SETTINGS.preIntervalMinutes,
+          tokenAlertEnabled: parsed.tokenAlertEnabled !== false,
+          tokenAlertMillion:
+            Number.isFinite(tokenMillion) && tokenMillion > 0
+              ? clampTokenMillion(tokenMillion)
+              : DEFAULT_SETTINGS.tokenAlertMillion,
           settingsChangedAt: Number.isFinite(changedAt) && changedAt > 0 ? Math.floor(changedAt) : 0,
         };
       } catch (error) {
@@ -388,10 +478,16 @@ window.__ModuleLoader__.load({
         next.preIntervalMinutes = clampPreInterval(
           Number(next.preIntervalMinutes) || DEFAULT_SETTINGS.preIntervalMinutes,
         );
+        next.tokenAlertEnabled = next.tokenAlertEnabled !== false;
+        next.tokenAlertMillion = clampTokenMillion(
+          Number(next.tokenAlertMillion) || DEFAULT_SETTINGS.tokenAlertMillion,
+        );
         if (
           next.timerEnabled === state.timerEnabled &&
           next.limitMinutes === state.limitMinutes &&
-          next.preIntervalMinutes === state.preIntervalMinutes
+          next.preIntervalMinutes === state.preIntervalMinutes &&
+          next.tokenAlertEnabled === state.tokenAlertEnabled &&
+          next.tokenAlertMillion === state.tokenAlertMillion
         ) {
           return;
         }
@@ -415,6 +511,8 @@ window.__ModuleLoader__.load({
             timerEnabled: state.timerEnabled,
             limitMinutes: state.limitMinutes,
             preIntervalMinutes: state.preIntervalMinutes,
+            tokenAlertEnabled: state.tokenAlertEnabled,
+            tokenAlertMillion: state.tokenAlertMillion,
             settingsChangedAt: state.settingsChangedAt,
           };
         },
@@ -428,12 +526,20 @@ window.__ModuleLoader__.load({
           if (Number.isFinite(Number(remote.preIntervalMinutes))) {
             next.preIntervalMinutes = clampPreInterval(Number(remote.preIntervalMinutes));
           }
+          if (typeof remote.tokenAlertEnabled === 'boolean') {
+            next.tokenAlertEnabled = remote.tokenAlertEnabled;
+          }
+          if (Number.isFinite(Number(remote.tokenAlertMillion))) {
+            next.tokenAlertMillion = clampTokenMillion(Number(remote.tokenAlertMillion));
+          }
           const stamp = Number(changedAt);
           if (Number.isFinite(stamp) && stamp > 0) next.settingsChangedAt = Math.floor(stamp);
           if (
             next.timerEnabled === state.timerEnabled &&
             next.limitMinutes === state.limitMinutes &&
             next.preIntervalMinutes === state.preIntervalMinutes &&
+            next.tokenAlertEnabled === state.tokenAlertEnabled &&
+            next.tokenAlertMillion === state.tokenAlertMillion &&
             next.settingsChangedAt === state.settingsChangedAt
           ) {
             return;
@@ -441,6 +547,120 @@ window.__ModuleLoader__.load({
           state = next;
           persist();
           for (const listener of Array.from(listeners)) listener();
+        },
+      };
+    }
+
+    /* ---- session token nudge --------------------------------------------- */
+
+    /* The same aggregate the chat composer's usage pill shows: every prompt-side
+       billing bucket plus output tokens. An absent projection reads as zero. */
+    function tokenTotal(usage) {
+      if (!usage || typeof usage !== 'object') return 0;
+      const count = (name) => {
+        const value = Number(usage[name]);
+        return Number.isFinite(value) && value > 0 ? value : 0;
+      };
+      return (
+        count('uncachedInputTokens') +
+        count('cacheReadTokens') +
+        count('cacheWriteTokens') +
+        count('outputTokens')
+      );
+    }
+
+    /* Compact token counts: 12.3K / 123.4M / 1.23B. */
+    function formatTokenTotal(total) {
+      const safe = Number.isFinite(total) && total > 0 ? total : 0;
+      if (safe < 1000) return String(Math.floor(safe));
+      if (safe < TOKENS_PER_MILLION) return (safe / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+      if (safe < 1000 * TOKENS_PER_MILLION) {
+        return (safe / TOKENS_PER_MILLION).toFixed(1).replace(/\.0$/, '') + 'M';
+      }
+      return (safe / (1000 * TOKENS_PER_MILLION)).toFixed(2).replace(/\.?0+$/, '') + 'B';
+    }
+
+    function safeAlertKey(key) {
+      return (
+        typeof key === 'string' &&
+        key.length > 0 &&
+        key.length <= 200 &&
+        key !== '__proto__' &&
+        key !== 'constructor' &&
+        key !== 'prototype'
+      );
+    }
+
+    function readTokenAlerts() {
+      const alerts = {};
+      try {
+        const raw = window.localStorage.getItem(TOKEN_ALERTS_KEY);
+        if (!raw) return alerts;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return alerts;
+        for (const [key, value] of Object.entries(parsed)) {
+          const total = Number(value);
+          if (safeAlertKey(key) && Number.isFinite(total) && total >= 0) {
+            alerts[key] = Math.floor(total);
+          }
+        }
+      } catch (error) {
+        /* A corrupt record must not break the page. */
+      }
+      return alerts;
+    }
+
+    /* Per-session acknowledgements: the token total the user already confirmed,
+       so the next nudge comes one configured step later. Muting remembers a
+       count no session can reach. */
+    function createTokenAlertStore() {
+      let alerts = readTokenAlerts();
+      const listeners = new Set();
+
+      function persist() {
+        try {
+          window.localStorage.setItem(TOKEN_ALERTS_KEY, JSON.stringify(alerts));
+        } catch (error) {
+          /* The nudge still applies for this page when storage is unavailable. */
+        }
+      }
+
+      function notify() {
+        for (const listener of Array.from(listeners)) listener();
+      }
+
+      function mark(sessionId, totalTokens) {
+        if (!safeAlertKey(sessionId)) return;
+        const value = Math.max(0, Math.floor(Number(totalTokens) || 0));
+        if ((alerts[sessionId] ?? 0) >= value) return;
+        const next = { ...alerts, [sessionId]: value };
+        const keys = Object.keys(next);
+        if (keys.length > TOKEN_ALERTS_MAX_SESSIONS) {
+          const trimmed = {};
+          for (const key of keys.slice(keys.length - TOKEN_ALERTS_MAX_SESSIONS)) {
+            trimmed[key] = next[key];
+          }
+          alerts = trimmed;
+        } else {
+          alerts = next;
+        }
+        persist();
+        notify();
+      }
+
+      return {
+        getSnapshot: () => alerts,
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+        acknowledge(sessionId, totalTokens) {
+          mark(sessionId, totalTokens);
+        },
+        mute(sessionId) {
+          mark(sessionId, TOKEN_ALERT_MUTED_AT);
         },
       };
     }
@@ -687,6 +907,8 @@ window.__ModuleLoader__.load({
             timerEnabled: settings.timerEnabled,
             limitMinutes: settings.limitMinutes,
             preIntervalMinutes: settings.preIntervalMinutes,
+            tokenAlertEnabled: settings.tokenAlertEnabled,
+            tokenAlertMillion: settings.tokenAlertMillion,
           },
           settingsChangedAt: settings.settingsChangedAt,
         };
@@ -786,6 +1008,7 @@ window.__ModuleLoader__.load({
         const locale = ctx.locale;
         const settingsStore = createSettingsStore();
         const store = createStore(settingsStore);
+        const tokenAlertStore = createTokenAlertStore();
         const hostSync = createHostSync(store, settingsStore);
 
         ctx.effect(
@@ -923,6 +1146,87 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function TokenIcon({ size }) {
+          return h(
+            'svg',
+            {
+              viewBox: '0 0 24 24',
+              width: size,
+              height: size,
+              fill: 'none',
+              stroke: 'currentColor',
+              strokeWidth: 1.7,
+              strokeLinecap: 'round',
+              strokeLinejoin: 'round',
+              'aria-hidden': true,
+            },
+            h('path', { d: 'M12 3.5 3.5 8l8.5 4.5L20.5 8 12 3.5Z' }),
+            h('path', { d: 'M3.5 12l8.5 4.5 8.5-4.5' }),
+            h('path', { d: 'M3.5 16l8.5 4.5 8.5-4.5' }),
+          );
+        }
+
+        /* The nudge rides the composer's dock instead of shell.overlay: the dock
+           is session-scoped (so it knows which session is heavy) and the fixed
+           overlay is not. */
+        function SessionTokenNotice({ sessionId, useProjection }) {
+          const settings = useStoreSnapshot(settingsStore);
+          const alerts = useStoreSnapshot(tokenAlertStore);
+          useLocaleRevision(locale);
+          /* Every dock supplies useProjection; an older host that does not
+             keeps this nudge off rather than breaking the composer. */
+          const usage =
+            typeof useProjection === 'function' ? useProjection('tokenUsage') : undefined;
+          if (!settings.tokenAlertEnabled) return null;
+          const total = tokenTotal(usage);
+          const step = Math.max(1, settings.tokenAlertMillion) * TOKENS_PER_MILLION;
+          const acknowledgedAt = Number(alerts[sessionId]) || 0;
+          if (total <= 0 || total - acknowledgedAt < step) return null;
+          const t = locale.bind(NS);
+          return h(
+            'div',
+            {
+              className: 'dhu-notice',
+              role: 'alert',
+              'aria-labelledby': 'dhu-token-title',
+              'aria-describedby': 'dhu-token-body',
+            },
+            h('div', { className: 'dhu-card-badge' }, h(TokenIcon, { size: 17 })),
+            h(
+              'div',
+              { className: 'dhu-notice-copy' },
+              h('div', { className: 'dhu-card-title', id: 'dhu-token-title' }, t('token.title')),
+              h(
+                'div',
+                { className: 'dhu-card-body', id: 'dhu-token-body' },
+                t('token.body', { total: formatTokenTotal(total), step: formatTokenTotal(step) }),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dhu-notice-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dhu-btn dhu-btn--primary',
+                  onClick: () => tokenAlertStore.acknowledge(sessionId, total),
+                },
+                t('token.ack'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dhu-btn',
+                  onClick: () => tokenAlertStore.mute(sessionId),
+                },
+                t('token.mute'),
+              ),
+            ),
+          );
+        }
+
         function SettingsPage() {
           useLocaleRevision(locale);
           const settings = useStoreSnapshot(settingsStore);
@@ -930,6 +1234,7 @@ window.__ModuleLoader__.load({
           const t = locale.bind(NS);
           const [draft, setDraft] = React.useState(() => String(settings.limitMinutes));
           const [draftPre, setDraftPre] = React.useState(() => String(settings.preIntervalMinutes));
+          const [draftToken, setDraftToken] = React.useState(() => String(settings.tokenAlertMillion));
 
           React.useEffect(() => {
             setDraft(String(settings.limitMinutes));
@@ -938,6 +1243,10 @@ window.__ModuleLoader__.load({
           React.useEffect(() => {
             setDraftPre(String(settings.preIntervalMinutes));
           }, [settings.preIntervalMinutes]);
+
+          React.useEffect(() => {
+            setDraftToken(String(settings.tokenAlertMillion));
+          }, [settings.tokenAlertMillion]);
 
           const commitLimit = (raw) => {
             const value = Number(raw);
@@ -959,6 +1268,17 @@ window.__ModuleLoader__.load({
             const pre = clampPreInterval(value);
             setDraftPre(String(pre));
             settingsStore.set({ preIntervalMinutes: pre });
+          };
+
+          const commitToken = (raw) => {
+            const value = Number(raw);
+            if (!Number.isFinite(value)) {
+              setDraftToken(String(settings.tokenAlertMillion));
+              return;
+            }
+            const million = clampTokenMillion(value);
+            setDraftToken(String(million));
+            settingsStore.set({ tokenAlertMillion: million });
           };
 
           const usedMinutes = Math.floor(snapshot.usedSec / 60);
@@ -1055,6 +1375,56 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'dhu-unit' }, t('settings.minutes')),
                 ),
               ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.tokenTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.tokenHint')),
+                ),
+                h('input', {
+                  type: 'checkbox',
+                  className: 'dhu-check',
+                  checked: settings.tokenAlertEnabled,
+                  'aria-label': t('settings.tokenTitle'),
+                  onChange: (event) =>
+                    settingsStore.set({ tokenAlertEnabled: event.target.checked }),
+                }),
+              ),
+              h(
+                'div',
+                { className: 'dhu-setting-row' },
+                h(
+                  'div',
+                  { className: 'dhu-setting-copy' },
+                  h('div', { className: 'dhu-setting-title' }, t('settings.tokenThresholdTitle')),
+                  h('div', { className: 'dhu-setting-hint' }, t('settings.tokenThresholdHint')),
+                ),
+                h(
+                  'div',
+                  { className: 'dhu-limit' },
+                  h('input', {
+                    type: 'number',
+                    className: 'dhu-number',
+                    min: TOKEN_ALERT_MIN_MILLION,
+                    max: TOKEN_ALERT_MAX_MILLION,
+                    step: 10,
+                    value: draftToken,
+                    'aria-label': t('settings.tokenThresholdTitle'),
+                    onChange: (event) => setDraftToken(event.target.value),
+                    onBlur: (event) => commitToken(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitToken(event.currentTarget.value);
+                      }
+                    },
+                  }),
+                  h('span', { className: 'dhu-unit' }, t('settings.million')),
+                ),
+              ),
             ),
           );
         }
@@ -1063,6 +1433,15 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'conversation.session.header.utilities', id: 'health-usage', order: 20 },
             UsagePill,
+          ),
+        );
+
+        /* The per-session token nudge sits above the composer, which is the only
+           session-scoped surface wide enough for a short explanation. */
+        ctx.slots.inject('conversation.input.dock', () =>
+          ctx.slots.register(
+            { name: 'conversation.input.dock', id: 'token-usage', order: 5 },
+            SessionTokenNotice,
           ),
         );
 

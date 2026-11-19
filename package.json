@@ -1,8 +1,8 @@
 {
   "name": "@yuyukawa1/dsh-health-usage",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
-  "description": "DSH health plugin: daily focused usage counter with a configurable rest reminder; the DeepSeek peak/off-peak chip moved to @yuyukawa1/dsh-peak-scheduler.",
+  "description": "DSH health plugin: daily focused usage counter with configurable rest reminders plus per-session token nudges; the DeepSeek peak/off-peak chip moved to @yuyukawa1/dsh-peak-scheduler.",
   "repository": {
     "type": "git",
     "url": "https://github.com/yuyukawa1/dsh-health-usage"

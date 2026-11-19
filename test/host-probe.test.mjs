@@ -71,6 +71,65 @@ check(
   defaults,
 );
 
+check(
+  'session token reminders default to on at 100M',
+  defaults.settings.tokenAlertEnabled === true && defaults.settings.tokenAlertMillion === 100,
+  defaults.settings,
+);
+check(
+  'the token threshold is clamped to its bounds',
+  normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 99999 } }).settings
+    .tokenAlertMillion === 10000 &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 0 } }).settings
+      .tokenAlertMillion === 1,
+  normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 99999 } }).settings,
+);
+check(
+  'a malformed token threshold falls back to 100M',
+  normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 'wide' } }).settings
+    .tokenAlertMillion === 100,
+);
+check(
+  'only an explicit false switches token reminders off',
+  normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: 'no' } }).settings
+    .tokenAlertEnabled === true &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: false } }).settings
+      .tokenAlertEnabled === false,
+);
+check(
+  'merge keeps the newest token settings',
+  mergeUsageState(
+    {
+      day: '2026-11-16',
+      usedSec: 1,
+      ackedThroughSec: 0,
+      dismissed: false,
+      settings: {
+        timerEnabled: true,
+        limitMinutes: 180,
+        preIntervalMinutes: 60,
+        tokenAlertEnabled: true,
+        tokenAlertMillion: 100,
+      },
+      settingsChangedAt: 2000,
+    },
+    {
+      day: '2026-11-16',
+      usedSec: 2,
+      ackedThroughSec: 0,
+      dismissed: false,
+      settings: {
+        timerEnabled: true,
+        limitMinutes: 90,
+        preIntervalMinutes: 20,
+        tokenAlertEnabled: false,
+        tokenAlertMillion: 250,
+      },
+      settingsChangedAt: 3000,
+    },
+  ).settings.tokenAlertMillion === 250,
+);
+
 check('usage state rejects a missing day', normalizeUsageState({ usedSec: 10 }) === null);
 check('usage state rejects a malformed day', normalizeUsageState({ day: '16/11/2026', usedSec: 10 }) === null);
 check('usage state rejects a non-object', normalizeUsageState('nope') === null);
