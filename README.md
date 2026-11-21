@@ -1,8 +1,12 @@
-# 健康使用提醒（Healthy usage breaks）
+# dsh-health-usage · 健康使用提醒
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
+![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
 一个 DSH Web UI 插件：统计你每天真正在 DSH 里的使用时长，达到每日上限（默认 3 小时）就提醒你起身休息；当某个会话累计的 token 用量又增加一个档位（默认每 100M tokens）时，也会在输入框上方提醒你及时新开会话；某一次任务（一轮对话）跑得太久时，先提醒、再按设定时间自动停止这一轮。每日上限、上限之前的提醒间隔、会话 token 提醒、单轮任务超时保护与计时开关都可以在「设置 → 健康使用」里调整。API 峰谷胶囊已经拆到独立插件 [`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)。
 
-## 它做什么
+## 功能概述
 
 - **前台计时**：只有 DSH 窗口可见、获得焦点，并且最近 30 分钟内有交互（点击、移动、滚动、键盘输入等）时才累计时长；切到别的窗口、把窗口最小化、或长时间没操作都会自动暂停。
 - **每日累计**：按本机本地日期计数，每天 0 点自动归零，不会把昨天的时长带进今天。
@@ -15,7 +19,7 @@
   - 「本会话不再提醒」：这个会话之后不再提示，其他会话不受影响。
 - **单轮任务超时保护**：一次任务（一轮对话）运行超过提醒时间（默认 30 分钟）时，在输入框上方显示还剩多久会自动停止；超过自动停止时间（默认 45 分钟）后，由 Host 按正常「停止」的语义结束这一轮（排队中的消息保留）。可以先点「知道了」静音这一轮；本轮结束、下一轮开始时重新计时。停止只看这一轮本身的运行时长，与前台计时、token 用量互不影响。
 
-## 开关与设置
+## 配置说明
 
 设置 → **健康使用** 里有三个开关和五个数值设置，改完立即生效：
 
@@ -51,7 +55,7 @@
 - 单轮任务超时保护依赖 `session/event` 的 `turn/start` / `turn/end` 事件：提醒与停止以 Host 记录的开始时间为准，页面通过 `/dsh-health-usage/state` 的 `activeTasks` 字段取数（只活在 Host 内存，DSH 重启即丢），因此打开页面或切回页面后最多约 60 秒才能对齐；「知道了」只静音当前这一轮，刷新页面会恢复提示。
 - 任务横幅只在当前会话的输入框上方显示；自动停止只作用于这一轮本身，不删除会话、不改动排队的消息。
 
-## 调整阈值
+## 阈值调整
 
 每日上限、提醒间隔和计时开关都在 **设置 → 健康使用** 里调整，无需改代码。其余计时参数在 `client.js` 顶部：
 
@@ -80,7 +84,7 @@ const TASK_WATCH_TICK_MS = 15 * 1000;    // Host 检查超时任务的间隔
 - 生效：安装后刷新一次 DSH 页面（Client 模块在页面加载时注册）。
 - 卸载：`plugin_manager` → 禁用或移除 `@yuyukawa1/dsh-health-usage`。
 
-## 结构
+## 目录结构
 
 ```text
 package.json        插件清单（bundle patch + Client 入口）
@@ -95,24 +99,29 @@ CHANGELOG.md        版本变更记录
 test/               开发期冒烟测试（不随包发布）
 ```
 
-## 本地门禁
+## 本地检查
 
-CI 在 push 时会跑这些检查，等红叉出现已经晚了。推送前先在本机跑同一套：
+CI 会在 push 时执行下列检查。为避免推送后才发现失败，建议在提交前于本地执行同一套检查：
 
 ```bash
 node test/host-probe.test.mjs
 node test/client-logic.test.mjs
 ```
 
-维护者本机没有独立 node，跑法是把 DSH 自带的 Electron 当 node 用：
+若本机没有独立的 Node.js，可将 DSH 自带的 Electron 当作 Node.js 使用：
 
 ```bash
-ELECTRON_RUN_AS_NODE=1 "<DSH_ROOT>/DeepSeek Harness.exe" <脚本>
+ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" <脚本>
 ```
 
-本机已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑它认识的检查，失败即阻止推送；Node 侧的 `node --check` 与两套测试仍需手动跑。
+如已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑它认识的检查，失败即阻止推送；Node 侧的 `node --check` 与两套测试仍需手动跑。
 
-## 关于本项目
+## 兼容性
+
+- 面向 DSH Desktop / Web；依赖 DSH 内置的 `webServer`、`client` 注入与设置页接口，随 DSH 版本升级可能变化。
+- 只在当前维护者使用的 DSH 版本上验证过，不承诺兼容所有版本。
+
+## 项目说明
 
 - 个人自用工具的公开副本，按「够用、可读、可回滚」的原则维护；不承诺固定响应时间，也不保证兼容所有 DSH 版本。
 - 变更记录见 [CHANGELOG.md](./CHANGELOG.md)；版本号遵循语义化版本。
@@ -129,7 +138,7 @@ ELECTRON_RUN_AS_NODE=1 "<DSH_ROOT>/DeepSeek Harness.exe" <脚本>
 1. **非官方**：本项目为个人开发，与 DeepSeek 及其关联公司无隶属或合作关系，未获其授权或背书。
 2. **无担保**：软件按「现状」（AS IS）提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权及无错误运行。
 3. **自担风险**：使用或无法使用本软件所造成的任何直接、间接、附带、特殊或后果性损失（包括数据丢失、服务中断、账号受限、第三方费用等），作者不承担责任。请先在测试环境验证，涉及数据目录时先做备份。
-4. **会改动运行环境**：本插件在 DSH 进程内注册服务、工具与界面，可能读取/写入配置文件与数据目录；请自行评估对现有环境的影响。
+4. **会改动运行环境**：本插件在 DSH 进程内注册服务、界面与本地计时数据，可能读写配置与数据目录；请自行评估对现有环境的影响。
 5. **合规责任在使用者**：使用者应自行遵守所在地区法律、平台服务条款、隐私与数据保护要求；不得将本软件用于骚扰、群发、绕过风控、批量注册或其他违规用途。
 6. **第三方服务**：涉及第三方 API（如 DeepSeek API）时，其费用、配额与条款由使用者自行承担与遵守。
 7. **权利主张**：若你认为本项目包含你享有权利的代码或内容，请通过 GitHub Issues 联系；核实后将移除、改写或补充署名。
@@ -141,7 +150,10 @@ This is an unofficial, personal project. It is provided "AS IS", without warrant
 
 ## 贡献与安全
 
-- 提交 PR 前请先跑本地门禁（见上文），说明动机与影响面；不要提交密钥、个人数据或机器路径。
+- 提交 PR 前请先跑本地检查（见上文），说明动机与影响面；不要提交密钥、个人数据或机器路径。
 - 安全问题请通过 GitHub Security Advisory 私下报告，不要直接开公开 issue。
 - 本项目以个人维护为主，合并节奏取决于可用时间。
 
+## 许可
+
+[MIT](LICENSE)。Copyright (c) 2026 yuyukawa1。

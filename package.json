@@ -1,6 +1,6 @@
 {
   "name": "@yuyukawa1/dsh-health-usage",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "description": "DSH health plugin: daily focused usage counter with configurable rest reminders, per-session token nudges, and long-turn protection that warns then stops a turn running too long; the DeepSeek peak/off-peak chip moved to @yuyukawa1/dsh-peak-scheduler.",
   "repository": {
@@ -36,5 +36,19 @@
       ]
     }
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "yuyukawa1",
+  "bugs": {
+    "url": "https://github.com/yuyukawa1/dsh-health-usage/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "health",
+    "usage",
+    "reminder"
+  ]
 }
