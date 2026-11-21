@@ -72,8 +72,8 @@ check(
 );
 
 check(
-  'session token reminders default to on at 100M',
-  defaults.settings.tokenAlertEnabled === true && defaults.settings.tokenAlertMillion === 100,
+  'session token reminders default to on at 200M',
+  defaults.settings.tokenAlertEnabled === true && defaults.settings.tokenAlertMillion === 200,
   defaults.settings,
 );
 check(
@@ -85,9 +85,9 @@ check(
   normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 99999 } }).settings,
 );
 check(
-  'a malformed token threshold falls back to 100M',
+  'a malformed token threshold falls back to 200M',
   normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 'wide' } }).settings
-    .tokenAlertMillion === 100,
+    .tokenAlertMillion === 200,
 );
 check(
   'only an explicit false switches token reminders off',

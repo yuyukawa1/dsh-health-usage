@@ -380,7 +380,7 @@ scenario('settings switch the timer and change the two intervals', () => {
   check('long-turn protection is on by default', boxes[2].props.checked === true);
   check('the limit defaults to 180 minutes', numbers[0].props.value === '180');
   check('the pre-limit interval defaults to 60 minutes', numbers[1].props.value === '60');
-  check('the token threshold defaults to 100 million', numbers[2].props.value === '100');
+  check('the token threshold defaults to 200 million', numbers[2].props.value === '200');
   check('the long-turn reminder defaults to 30 minutes', numbers[3].props.value === '30');
   check('the long-turn stop defaults to 45 minutes', numbers[4].props.value === '45');
 
@@ -415,28 +415,28 @@ scenario('a heavy session is nudged once per configured token step', () => {
       }),
     });
 
-  check('under the threshold nothing shows', view('s1', 99999999) === null);
-  const tree = view('s1', 100000000);
-  check('the banner appears at 100M', tree !== null && tree.props.className === 'dhu-notice', tree);
+  check('under the threshold nothing shows', view('s1', 199999999) === null);
+  const tree = view('s1', 200000000);
+  check('the banner appears at 200M', tree !== null && tree.props.className === 'dhu-notice', tree);
   check('the banner offers acknowledge and mute', h.buttons(tree).length === 2, h.buttons(tree).length);
   check(
     'every billing bucket counts toward the total',
-    view('s1', 42000000 + 45000000 + 8000000 + 5000000) !== null,
+    view('s1', 84000000 + 90000000 + 16000000 + 10000000) !== null,
   );
 
   h.buttons(tree)[0].props.onClick();
   check(
     'acknowledge remembers the confirmed total',
-    JSON.parse(h.storage.get(TOKEN_ALERTS_KEY)).s1 === 100000000,
+    JSON.parse(h.storage.get(TOKEN_ALERTS_KEY)).s1 === 200000000,
     h.storage.get(TOKEN_ALERTS_KEY),
   );
-  check('the banner hides after acknowledging', view('s1', 100000000) === null);
-  check('the banner returns one step later', view('s1', 200000000) !== null);
-  check('another session is nudged independently', view('s2', 200000000) !== null);
+  check('the banner hides after acknowledging', view('s1', 200000000) === null);
+  check('the banner returns one step later', view('s1', 400000000) !== null);
+  check('another session is nudged independently', view('s2', 400000000) !== null);
 
-  h.buttons(view('s1', 200000000))[1].props.onClick();
+  h.buttons(view('s1', 400000000))[1].props.onClick();
   check('mute keeps that session quiet at any size', view('s1', 900000000) === null);
-  check('mute leaves other sessions alone', view('s2', 200000000) !== null);
+  check('mute leaves other sessions alone', view('s2', 400000000) !== null);
 });
 
 scenario('the token threshold and switch are configurable', () => {

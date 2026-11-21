@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
       limitMinutes: 180,
       preIntervalMinutes: 60,
       tokenAlertEnabled: true,
-      tokenAlertMillion: 100,
+      tokenAlertMillion: 200,
       taskWatchEnabled: true,
       taskWarnMinutes: 30,
       taskStopMinutes: 45,
@@ -335,7 +335,7 @@ window.__ModuleLoader__.load({
       'settings.tokenHint':
         '单个会话累计 token 用量每再增加一个阈值就提醒一次，提醒你及时新开会话。',
       'settings.tokenThresholdTitle': '提醒阈值',
-      'settings.tokenThresholdHint': '默认 100，可设 1–10000（百万 tokens），到达即提醒。',
+      'settings.tokenThresholdHint': '默认 200，可设 1–10000（百万 tokens），到达即提醒。',
       'settings.million': '百万 tokens',
       'settings.taskTitle': '单轮任务超时保护',
       'settings.taskHint': '单个任务（一轮对话）跑太久时提醒，并在到达停止时间后自动停止这一轮。',
@@ -383,7 +383,7 @@ window.__ModuleLoader__.load({
       'settings.tokenHint':
         'Nudges once each time one session gains another step of token usage, so you can start a fresh session in time.',
       'settings.tokenThresholdTitle': 'Reminder threshold',
-      'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (100, i.e. 100M, by default).',
+      'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (200, i.e. 200M, by default).',
       'settings.million': 'M tokens',
       'settings.taskTitle': 'Long-turn protection',
       'settings.taskHint':

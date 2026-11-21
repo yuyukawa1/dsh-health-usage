@@ -98,13 +98,13 @@ export function normalizeUsageState(payload) {
       timerEnabled: settings.timerEnabled !== false,
       limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 180,
       preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 60,
-      /* One session-token nudge per configured step; 100 means 100M tokens. */
+      /* One session-token nudge per configured step; 200 means 200M tokens. */
       tokenAlertEnabled: settings.tokenAlertEnabled !== false,
       tokenAlertMillion: clampInteger(
         settings.tokenAlertMillion,
         TOKEN_ALERT_MIN_MILLION,
         TOKEN_ALERT_MAX_MILLION,
-      ) ?? 100,
+      ) ?? 200,
       /* A single turn that runs too long is reminded, then stopped. */
       taskWatchEnabled: settings.taskWatchEnabled !== false,
       taskWarnMinutes,
