@@ -1,0 +1,26 @@
+dsh-health-usage
+Copyright (c) 2026 yuyukawa1
+
+This product is licensed under the MIT License. The full license text is in the
+LICENSE file; the copyright notice above is also reproduced in the README.
+
+Third-party code
+----------------
+This repository contains an independent implementation. It does not embed,
+vendor, or copy source code from DeepSeek Harness, AstrBot, or any other
+plugin or project. It interacts with DeepSeek Harness only through the public
+plugin extension interfaces (the `ctx` services, slots, localization,
+`session/event` events, and the injected Web server), which are used as APIs,
+not copied as source.
+
+Runtime dependencies
+--------------------
+None. The published bundle has no npm runtime dependencies, and
+`node_modules/` is not distributed with the repository or the package.
+
+Trademarks
+----------
+DeepSeek Harness, DeepSeek, AstrBot, QQ, Windows, and other names or logos are
+trademarks or registered trademarks of their respective owners. This project is
+an independent third-party work and is not affiliated with, sponsored by, or
+endorsed by any of those owners. No trademark rights are granted.

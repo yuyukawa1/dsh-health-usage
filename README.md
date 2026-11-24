@@ -4,106 +4,150 @@
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
-一个 DSH Web UI 插件：统计你每天真正在 DSH 里的使用时长，达到每日上限（默认 3 小时）就提醒你起身休息；当某个会话累计的 token 用量又增加一个档位（默认每 100M tokens）时，也会在输入框上方提醒你及时新开会话；某一次任务（一轮对话）跑得太久时，先提醒、再按设定时间自动停止这一轮。每日上限、上限之前的提醒间隔、会话 token 提醒、单轮任务超时保护与计时开关都可以在「设置 → 健康使用」里调整。API 峰谷胶囊已经拆到独立插件 [`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)。
+一个 DeepSeek Harness（DSH）Web UI 插件，用于统计每天在 DSH 前台的活跃使用时长，并在达到每日上限时提醒休息；同时提供会话级 token 用量提醒与单轮任务超时保护。每日上限、上限前的提醒间隔、token 提醒阈值、单轮任务提醒与自动停止时间都可以在「设置 → 健康使用」中调整。
 
-## 功能概述
+## 项目简介
 
-- **前台计时**：只有 DSH 窗口可见、获得焦点，并且最近 30 分钟内有交互（点击、移动、滚动、键盘输入等）时才累计时长；切到别的窗口、把窗口最小化、或长时间没操作都会自动暂停。
-- **每日累计**：按本机本地日期计数，每天 0 点自动归零，不会把昨天的时长带进今天。
-- **顶部常驻**：在会话标题栏右侧显示「今日 2 小时 15 分钟」和环形进度；超过上限后进度环变成提醒色，并显示「该休息」。
-- **休息提醒**：达到每日上限之前，每累计使用满设定的间隔（默认 60 分钟）提醒一次；达到上限（默认 3 小时）后改为每 20 分钟提醒一次。提醒卡片出现在界面顶部，可以选择：
-  - 「知道了」：关掉当前这一档，到下一个提醒节点（按设定间隔 / 超限后每 20 分钟）会再次出现；
-  - 「今天不再提醒」：今天剩下的时间不再弹出，明天重新开始。
-- **会话 token 提醒**：单个会话的累计 token 用量（与输入框旁的用量胶囊同口径：未命中缓存的输入 + 缓存读 + 缓存写 + 输出）每再增加一个阈值（默认 200M tokens），就在输入框上方显示一条提示，建议新开会话或先精简上下文。可以选择：
-  - 「知道了」：记住当前已确认的总量，等再增加一个阈值后才会再次出现；
-  - 「本会话不再提醒」：这个会话之后不再提示，其他会话不受影响。
-- **单轮任务超时保护**：一次任务（一轮对话）运行超过提醒时间（默认 30 分钟）时，在输入框上方显示还剩多久会自动停止；超过自动停止时间（默认 45 分钟）后，由 Host 按正常「停止」的语义结束这一轮（排队中的消息保留）。可以先点「知道了」静音这一轮；本轮结束、下一轮开始时重新计时。停止只看这一轮本身的运行时长，与前台计时、token 用量互不影响。
+**做什么**
 
-## 配置说明
+- 统计本机本地日期下、DSH 窗口可见且有交互时的前台使用时长，按天累计。
+- 在会话标题栏显示今日使用时长与进度，并在到达提醒节点时弹出休息提醒。
+- 在输入框上方提示单个会话的 token 用量跨过新档位，以及单轮任务运行过久。
+- 可按配置自动停止运行超时的单轮任务（与手动点击「停止」语义一致）。
 
-设置 → **健康使用** 里有三个开关和五个数值设置，改完立即生效：
+**不做什么**
 
-- **每日计时与休息提醒**：关掉后不再计时、不再显示标题栏胶囊、也不弹休息提醒；已经累计的今日时长保留，重新打开后继续。
-- **每日上限**：30–720 分钟，默认 180 分钟（3 小时）；输入后按回车或点别处生效。
-- **达到上限前的提醒间隔**：10–180 分钟，默认 60 分钟；达到上限后固定每 20 分钟提醒一次。
-- **会话 Token 用量提醒**：关掉后不再显示会话 token 提示；默认开启。
-- **提醒阈值**：1–10000（百万 tokens，按 10 取整），默认 200，即 200M tokens；改阈值后按新的步长重新判断。
-- **单轮任务超时保护**：关掉后不再提醒、也不会自动停止；默认开启。
-- **提醒时间**：5–180 分钟，默认 30；单轮运行超过该时长就在输入框上方提醒。
-- **自动停止时间**：10–240 分钟，默认 45；单轮运行超过该时长会自动停止这一轮，并且至少比提醒时间晚 5 分钟。
+- 不采集、不上传任何使用数据；没有账号体系、遥测或远程接口。
+- 不修改 DSH 的模型、计费或会话内容，不读取消息正文。
+- 不控制 DSH 之外的进程，不执行重启、删除会话等操作。
+- 不提供跨设备同步；数据只存在本机 profile 与当前浏览器中。
 
-开关、数值和今日计时由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器里只留一份缓存；换端口、重启、换浏览器配置都会恢复同一天的数据。会话 token 的「已确认/已静音」记录只存在当前浏览器的 localStorage 里；正在运行的任务列表只活在 Host 内存与页面缓存里，不写盘，重启后从当前状态重新计时。
+## 功能
 
-## API 峰谷
+- **前台计时**：仅当 DSH 窗口可见、获得焦点，且最近 30 分钟内有交互（点击、移动、滚动、键盘输入等）时累计时长；切换到其他窗口、最小化或长时间无操作时自动暂停。
+- **每日累计**：按本机本地日期计数，每天 0 点自动归零，不把昨天的时长带入今天。
+- **顶部常驻**：在会话标题栏右侧显示「今日 2 小时 15 分钟」与环形进度；超过上限后进度环变为提醒色并显示「该休息」。
+- **休息提醒**：达到每日上限之前，每累计使用满设定间隔（默认 60 分钟）提醒一次；达到上限（默认 3 小时）后改为每 20 分钟提醒一次。提醒卡片出现在界面顶部，可以选择：
+  - 「知道了」：关闭当前这一档，到下一个提醒节点（按设定间隔 / 超限后每 20 分钟）再次出现；
+  - 「今天不再提醒」：今天剩余时间不再弹出，明天重新开始。
+- **会话 token 提醒**：单个会话累计 token 用量（与输入框旁用量胶囊同口径：未命中缓存的输入 + 缓存读 + 缓存写 + 输出）每再增加一个阈值（默认 200M tokens），在输入框上方提示新开会话或精简上下文。可以选择：
+  - 「知道了」：记住当前已确认总量，再增加一个阈值后才会再次出现；
+  - 「本会话不再提醒」：该会话之后不再提示，其他会话不受影响。
+- **单轮任务超时保护**：一轮对话运行超过提醒时间（默认 30 分钟）时，在输入框上方显示距离自动停止的剩余时间；超过自动停止时间（默认 45 分钟）后，由 Host 以正常「停止」语义结束这一轮（排队中的消息保留）。可先点「知道了」静音当前这一轮；本轮结束、下一轮开始时重新计时。停止只依据这一轮自身的运行时长，与前台计时和 token 用量互不影响。
 
-峰谷胶囊、悬停提示卡、每季度核对官网规则与法定节假日同步，已经全部搬到独立插件
-**[`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)**。
-两个功能分开关：不装 / 不启用新插件时，这里只保留计时与休息提醒；健康计时本身不依赖任何网络。
+## 兼容性与依赖
 
-## 数据与隐私
+- 面向 DSH Desktop / Web，使用 DSH 的 `webServer` 与 Client 注入、设置页、slot 与 `session/event` 接口。
+- 运行时不依赖任何 npm 包，无 `dependencies`、无 `postinstall` 脚本、无私有源。
+- 仓库内工具与测试需要 Node.js ≥ 20（`engines.node`）；CI 使用 Node.js 22。
+- DSH 的扩展接口可能随版本演进。本插件在撰写时的 DSH 版本上验证；升级 DSH 后建议先在测试 profile 中确认计时、提醒与自动停止仍然正常。
 
-使用统计和设置由 Host 存进 profile 下的 `data/dsh-health-usage/state.json`（`DSH_PROFILE_DIR` 下；浏览器 localStorage 只作缓存和离线兜底），不写任何远程服务、不上传、不联网。
+## 安装
+
+1. 通过 `plugin_manager` 的 `install_bundle` 安装本目录（或安装已发布的 bundle）。
+2. 刷新一次 DSH 页面，使 Client 模块与样式注册生效。
+3. 在「设置 → 健康使用」中按需调整开关与数值。
+
+卸载或禁用：在 `plugin_manager` 中禁用或移除 `@yuyukawa1/dsh-health-usage`。已写入的本地计时与设置文件可按需保留或删除。
+
+## 配置
+
+设置界面提供三个开关与五个数值项，修改后立即生效。下表中的「键」是持久化在 Host 状态文件 `settings` 对象中的字段名（不是对外公开的配置 schema）。
+
+| 键 | 默认值 | 取值范围 | 说明 |
+| --- | --- | --- | --- |
+| `timerEnabled` | `true` | 布尔 | 每日计时与休息提醒总开关；关闭后不计时、不显示标题栏胶囊、不弹休息提醒，已累计的今日时长保留。 |
+| `limitMinutes` | `180` | 30–720，步进 5 | 每日上限（分钟）。 |
+| `preIntervalMinutes` | `60` | 10–180，步进 5 | 达到上限前的提醒间隔（分钟）；达到上限后固定每 20 分钟提醒一次。 |
+| `tokenAlertEnabled` | `true` | 布尔 | 会话 token 用量提醒开关。 |
+| `tokenAlertMillion` | `200` | 1–10000 | 会话 token 提醒阈值（百万 tokens），按 10 取整。 |
+| `taskWatchEnabled` | `true` | 布尔 | 单轮任务超时保护开关；关闭后既不提醒也不自动停止。 |
+| `taskWarnMinutes` | `30` | 5–180，步进 5 | 单轮运行超过该时长时提醒（分钟）。 |
+| `taskStopMinutes` | `45` | 10–240，步进 5，且 ≥ 提醒时间 + 5 | 单轮运行超过该时长时自动停止这一轮（分钟）。 |
+
+开关、数值与今日计时由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器 localStorage 只保留缓存与离线兜底。换端口、重启或更换浏览器配置后，同一天的数据会恢复。
+
+## 使用示例
+
+- **默认节奏**：每日上限 3 小时，达到上限前每 60 分钟提醒一次；超限后每 20 分钟提醒一次。
+- **延长专注时段**：把每日上限调到 300 分钟、提醒间隔调到 90 分钟；达到 5 小时后进入每 20 分钟提醒。
+- **更早介入**：把每日上限调到 120 分钟、提醒间隔调到 30 分钟。
+- **token 提醒更敏感**：把阈值从 200M 调到 100M；只想在极长会话时提醒，可调到 500M 或更高。
+- **长时间任务保护**：提醒时间 30 分钟、自动停止 45 分钟是默认值；若任务通常需要更久，可把两者分别调到 60 / 90 分钟，自动停止时间始终至少比提醒时间晚 5 分钟。
+
+## 数据与权限
+
+- **Host 状态**：`<profile>/data/dsh-health-usage/state.json`，包含当天的日期、已用秒数、已确认的提醒档位、是否「今天不再提醒」，以及上述设置项与设置时间戳。写入采用临时文件 + 原子重命名。
+- **浏览器本地存储**（按 origin 隔离）：
+  - `@local/dsh-health-usage/state/v1`：本地计时缓存；
+  - `@local/dsh-health-usage/settings/v2`：设置缓存与设置时间戳；
+  - `@local/dsh-health-usage/token-alerts/v1`：会话 token 的「已确认」与「已静音」记录（含会话标识与会话累计 token 数）。
+- **本地接口**：页面只向同源的 `/dsh-health-usage/state` 发起 GET / POST，用于读写上述状态；Host 只在该路径上响应，不向任何第三方域名发送请求。
+- **日志**：自动停止超时任务时，Host 日志会记录一条包含会话 ID 的提示；不记录消息正文、凭据或其他用户内容。
+- 插件不读取、不存储 API Key、账号凭据或聊天内容。
 
 ## 已知限制
 
-- 只统计 **DSH Web UI 前台可见** 的时间：窗口切走或最小化后不计时，所以实际「开着 DSH 的时长」可能略多于统计值。
-- 达到上限后如果一直停留在 DSH 里，提醒卡片会持续显示；点「知道了」只关掉当前这一档，到下一个提醒节点（上限后每 20 分钟）会再次出现。
-- 同一个浏览器里开多个 DSH 窗口/标签页时，各自计时并写同一份 Host 状态；Host 端同一天取较大值，后写入的较小值不会把累计改小，各标签页最多约 1 分钟后对齐。设置以最后一次手动修改为准：其他标签页的周期性状态同步不会把设置改回去。
-- Host 状态文件按 profile 存：不同 profile 各算各的。
-- 会话 token 的「知道了」和「本会话不再提醒」只记在浏览器 localStorage（`@local/dsh-health-usage/token-alerts/v1`），清空浏览器数据或换一个 origin 后会重新提醒；Host 端只同步设置。
-- token 用量读的是官方 `tokenUsage` 投影，统计从会话开始累计的消耗；如果宿主版本不提供该投影，提醒只是不出现，不影响计时与休息提醒。
-- 单轮任务超时保护依赖 `session/event` 的 `turn/start` / `turn/end` 事件：提醒与停止以 Host 记录的开始时间为准，页面通过 `/dsh-health-usage/state` 的 `activeTasks` 字段取数（只活在 Host 内存，DSH 重启即丢），因此打开页面或切回页面后最多约 60 秒才能对齐；「知道了」只静音当前这一轮，刷新页面会恢复提示。
-- 任务横幅只在当前会话的输入框上方显示；自动停止只作用于这一轮本身，不删除会话、不改动排队的消息。
+- 只统计 **DSH Web UI 前台可见** 的时间：窗口切走或最小化后不计时，因此「开着 DSH 的时长」可能略多于统计值。
+- 达到上限后如果一直停留在 DSH 里，提醒卡片会持续显示；点「知道了」只关闭当前这一档，到下一个提醒节点会再次出现。
+- 同一浏览器中打开多个 DSH 窗口/标签页时，各自计时并写同一份 Host 状态；Host 对同一天取较大值，后写入的较小值不会把累计改小，各标签页最多约 1 分钟后对齐。设置以最后一次手动修改（按时间戳）为准，周期性状态同步不会把新设置改回旧值。
+- Host 状态文件按 profile 分别存放，不同 profile 的数据互不影响。
+- 会话 token 的「知道了」与「本会话不再提醒」只记在浏览器 localStorage；清空浏览器数据或更换 origin 后会重新提醒。Host 端只同步设置与计时状态。
+- token 用量读取官方 `tokenUsage` 投影，统计自会话开始累计的消耗；若宿主版本不提供该投影，token 提醒不会出现，但不影响计时与休息提醒。
+- 单轮任务超时保护依赖 `session/event` 的 `turn/start` 与 `turn/end` 事件：提醒与停止以 Host 记录的开始时间为准，页面通过 `/dsh-health-usage/state` 的 `activeTasks` 字段取数；该字段只存在于 Host 内存，DSH 重启后丢失，页面打开或切回后最多约 60 秒对齐。「知道了」只静音当前这一轮，刷新页面后会恢复提示。
+- 任务横幅只在当前会话的输入框上方显示；自动停止只作用于当前这一轮，不删除会话、不改动排队消息。
+- 时间计算使用本机本地时区与系统时钟；系统时钟被大幅调整时，跨天判断与提醒档位可能随之变化。
 
-## 阈值调整
+## 安全披露
 
-每日上限、提醒间隔和计时开关都在 **设置 → 健康使用** 里调整，无需改代码。其余计时参数在 `client.js` 顶部：
+请勿在公开 issue 中披露安全问题。请通过 GitHub Security Advisory 私下报告：
 
-```js
-const POST_REMINDER_MINUTES = 20;  // 超过上限后每隔多少分钟提醒一次
-const PRE_INTERVAL_MIN_MINUTES = 10;  // 上限前提醒间隔可设的最小值（分钟）
-const PRE_INTERVAL_MAX_MINUTES = 180; // 上限前提醒间隔可设的最大值（分钟）
-const TICK_MS = 5000;              // 计时采样间隔
-const IDLE_MS = 30 * 60 * 1000;    // 多久没有交互视为离开
-const LIMIT_MIN_MINUTES = 30;      // 每日上限可设的最小值（分钟）
-const LIMIT_MAX_MINUTES = 720;     // 每日上限可设的最大值（分钟）
-const TOKEN_ALERT_MIN_MILLION = 1;    // 会话 token 提醒阈值可设的最小值（百万）
-const TOKEN_ALERT_MAX_MILLION = 10000; // 会话 token 提醒阈值可设的最大值（百万）
-const TASK_WATCH_WARN_MIN_MINUTES = 5;   // 单轮任务提醒时间可设的最小值（分钟）
-const TASK_WATCH_WARN_MAX_MINUTES = 180; // 单轮任务提醒时间可设的最大值（分钟）
-const TASK_WATCH_STOP_MIN_MINUTES = 10;  // 单轮任务自动停止时间可设的最小值（分钟）
-const TASK_WATCH_STOP_MAX_MINUTES = 240; // 单轮任务自动停止时间可设的最大值（分钟）
-const TASK_WATCH_TICK_MS = 15 * 1000;    // Host 检查超时任务的间隔
-```
+<https://github.com/yuyukawa1/dsh-health-usage/security/advisories/new>
 
-修改后刷新一次 DSH 页面即可生效（本插件以 link 方式安装，无需重新安装）。
+报告时请说明受影响版本、复现步骤与影响范围。详细流程见 [SECURITY.md](./SECURITY.md)。
 
-## 安装与卸载
+## 免责声明
 
-- 安装：`plugin_manager` → `install_bundle`，目标填本目录。
-- 生效：安装后刷新一次 DSH 页面（Client 模块在页面加载时注册）。
-- 卸载：`plugin_manager` → 禁用或移除 `@yuyukawa1/dsh-health-usage`。
+1. **按现状提供**：本软件按「现状」（AS IS）提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权及无错误运行。
+2. **责任限制**：在适用法律允许的最大范围内，作者不对使用或无法使用本软件所造成的任何直接、间接、附带、特殊或后果性损失承担责任，包括数据丢失、服务中断、账号受限或第三方费用。
+3. **合规责任**：使用者需自行确保使用行为符合所在平台的服务条款与当地法律；涉及自动化发送、删除、重启或停止类操作时，相关风险由使用者自行承担。本插件唯一的自动化操作是按配置停止已超时的单轮任务。
+4. **不额外限制许可证权利**：本节免责声明不限制、也不改变 [MIT 许可证](./LICENSE) 赋予你的任何权利；如与许可证条款冲突，以许可证为准。
+5. **权利主张**：若你认为本项目包含你享有权利的代码或内容，请通过 GitHub Issues 联系，核实后将移除、改写或补充署名。
+
+## 商标与非关联声明
+
+DeepSeek Harness、DeepSeek、AstrBot、QQ、Windows 及其他名称、标识为其各自权利人的商标或注册商标。本项目为独立第三方项目，与上述权利人无隶属、合作或背书关系；文中提及仅用于说明兼容性或使用场景，不构成任何形式的授权、认可或关联声明。本项目不授予任何商标、品牌或标识的使用许可。
+
+## 相关项目
+
+API 峰谷胶囊、悬停提示卡与法定节假日同步已拆分为独立插件 [`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)。两者可独立安装与启停；健康计时本身不依赖任何网络。
 
 ## 目录结构
 
 ```text
 package.json        插件清单（bundle patch + Client 入口）
 cordis.patch.yml    安装时插入的 Host 行
-index.js            Host half：持久化当日计时与设置、跟踪单轮任务超时（`/dsh-health-usage/state`）
+index.js            Host half：持久化当日计时与设置、跟踪单轮任务超时（/dsh-health-usage/state）
 client.js           计时、存储（Host + localStorage 缓存）、文案、胶囊、休息卡片、会话 token 横幅与单轮任务横幅
 locale/en.json      插件页显示名（英文）
 locale/zh.json      插件页显示名（中文）
 icon.svg            36×36 图标
 CHANGELOG.md        版本变更记录
+LICENSE             许可证文本（MIT）
+NOTICE              版权与第三方代码说明
+SECURITY.md         安全披露流程
+CONTRIBUTING.md     贡献指南
 .github/            CI（跑两套测试）与 issue / PR 模板
 test/               开发期冒烟测试（不随包发布）
 ```
 
 ## 本地检查
 
-CI 会在 push 时执行下列检查。为避免推送后才发现失败，建议在提交前于本地执行同一套检查：
+CI 会在 push 时执行下列检查。提交前建议在本地运行同一套命令：
 
 ```bash
+node --check index.js
+node --check client.js
 node test/host-probe.test.mjs
 node test/client-logic.test.mjs
 ```
@@ -114,46 +158,14 @@ node test/client-logic.test.mjs
 ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" <脚本>
 ```
 
-如已配置全局 pre-push 钩子（`~/.dsh/hooks/pre-push`，由 `git config --global core.hooksPath` 指向），推送时会自动跑它认识的检查，失败即阻止推送；Node 侧的 `node --check` 与两套测试仍需手动跑。
+## 贡献
 
-## 兼容性
+提交 PR 前请先运行上文检查，说明改动动机与影响面；不要提交密钥、个人数据或机器绝对路径。变更记录见 [CHANGELOG.md](./CHANGELOG.md)，版本号遵循语义化版本。详细约定见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-- 面向 DSH Desktop / Web；依赖 DSH 内置的 `webServer`、`client` 注入与设置页接口，随 DSH 版本升级可能变化。
-- 只在当前维护者使用的 DSH 版本上验证过，不承诺兼容所有版本。
+## 许可证
 
-## 项目说明
+本项目以 [MIT 许可证](./LICENSE) 发布。Copyright (c) 2026 yuyukawa1。版权与第三方代码说明见 [NOTICE](./NOTICE)。
 
-- 个人自用工具的公开副本，按「够用、可读、可回滚」的原则维护；不承诺固定响应时间，也不保证兼容所有 DSH 版本。
-- 变更记录见 [CHANGELOG.md](./CHANGELOG.md)；版本号遵循语义化版本。
-- 本项目不是 DeepSeek Harness 官方项目，也未获得 DeepSeek 的任何背书。
+## Abstract (English)
 
-## 出处与原创性
-
-- 本项目代码为独立实现，不是任何既有插件的分支或拷贝；仅在行为上参考 DeepSeek Harness 官方文档与官方插件公开的扩展接口（`ctx` 服务、slot、`session/event` 事件）。
-- 第三方依赖以 npm 包形式引用，不内嵌其源码；`node_modules` 不随仓库分发。
-- 若你认为本项目与某项目高度相似，请通过 Issue 指出，核实后会补充署名或移除相关代码。
-
-## 免责声明
-
-1. **非官方**：本项目为个人开发，与 DeepSeek 及其关联公司无隶属或合作关系，未获其授权或背书。
-2. **无担保**：软件按「现状」（AS IS）提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权及无错误运行。
-3. **自担风险**：使用或无法使用本软件所造成的任何直接、间接、附带、特殊或后果性损失（包括数据丢失、服务中断、账号受限、第三方费用等），作者不承担责任。请先在测试环境验证，涉及数据目录时先做备份。
-4. **会改动运行环境**：本插件在 DSH 进程内注册服务、界面与本地计时数据，可能读写配置与数据目录；请自行评估对现有环境的影响。
-5. **合规责任在使用者**：使用者应自行遵守所在地区法律、平台服务条款、隐私与数据保护要求；不得将本软件用于骚扰、群发、绕过风控、批量注册或其他违规用途。
-6. **第三方服务**：涉及第三方 API（如 DeepSeek API）时，其费用、配额与条款由使用者自行承担与遵守。
-7. **权利主张**：若你认为本项目包含你享有权利的代码或内容，请通过 GitHub Issues 联系；核实后将移除、改写或补充署名。
-8. **商标**：本项目不授予任何商标、品牌或标识的使用许可。
-
-### Disclaimer (English)
-
-This is an unofficial, personal project. It is provided "AS IS", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the software or the use or other dealings in the software. The plugin runs inside the DSH process and may read or write configuration and data files; evaluate it in a test environment first and keep backups. You are responsible for complying with applicable laws, platform terms of service and third-party API terms. Third-party services are billed and governed by their own providers. No trademark rights are granted. If you believe your code or rights are infringed, please open an issue and it will be reviewed.
-
-## 贡献与安全
-
-- 提交 PR 前请先跑本地检查（见上文），说明动机与影响面；不要提交密钥、个人数据或机器路径。
-- 安全问题请通过 GitHub Security Advisory 私下报告，不要直接开公开 issue。
-- 本项目以个人维护为主，合并节奏取决于可用时间。
-
-## 许可
-
-[MIT](LICENSE)。Copyright (c) 2026 yuyukawa1。
+A third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. Provided "AS IS" under the MIT License; not affiliated with or endorsed by DeepSeek or any other trademark owner.

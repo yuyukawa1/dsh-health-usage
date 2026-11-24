@@ -1,6 +1,6 @@
 # 参与贡献
 
-本项目为个人维护的开源项目，欢迎 issue 与 PR。提交前请阅读以下约定。
+本项目由个人维护，按现状提供，欢迎 issue 与 PR。提交前请阅读以下约定。
 
 ## 提交 issue
 
@@ -15,7 +15,7 @@
 - 运行时：Node.js 20+，ES Modules；优先使用标准库与 DSH 公开接口，新增依赖需在 PR 中说明理由。
 - 提交信息：遵循 Conventional Commits，例如 `fix: 修正空配置时的启动异常`、`docs: 补充配置说明`。
 - 面向用户的行为变更：必须同步修改 `CHANGELOG.md` 与 `package.json` 的版本号（补丁位即可）。
-- 新增配置项：需同时更新 README 与 `cordis.patch.yml` / 配置 schema。
+- 新增配置项：需同时更新 README、`locale/zh.json` 与 `locale/en.json` 的说明文案；DSH 插件不使用独立的配置 schema 文件。
 
 ## 本地检查
 
