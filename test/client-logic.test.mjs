@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 yuyukawa1
+
 /**
  * Development-only smoke test for client.js outside the browser.
  *
@@ -67,11 +70,28 @@ function makeHarness(initialState, initialSettings, hostState) {
     }
   }
 
+  const styleTags = [];
   const document = {
     visibilityState: 'visible',
     hasFocus: () => true,
-    head: { appendChild() {} },
-    createElement: () => ({ dataset: {}, textContent: '', remove() {} }),
+    head: {
+      appendChild(tag) {
+        tag.connected = true;
+        styleTags.push(tag);
+      },
+    },
+    createElement: () => ({
+      dataset: {},
+      textContent: '',
+      connected: false,
+      remove() {
+        this.connected = false;
+      },
+    }),
+    querySelectorAll: (selector) =>
+      styleTags.filter(
+        (tag) => tag.connected && selector === 'style[data-plugin="' + tag.dataset.plugin + '"]',
+      ),
     addEventListener() {},
     removeEventListener() {},
   };
@@ -156,15 +176,7 @@ function makeHarness(initialState, initialSettings, hostState) {
 
   const registrations = new Map();
   const effects = [];
-  /* The peak chip reads the Session provider through ctx.modelDirectories. */
-  const model = { provider: 'deepseek-official' };
-  const directory = {
-    store: {
-      getSnapshot: () => ({ current: { provider: model.provider, model: 'deepseek-flash' } }),
-      subscribe: () => () => {},
-    },
-  };
-  const modelDirectories = { directoryFor: () => directory };
+  const effectFns = [];
   const locale = {
     revisions: 0,
     register() {
@@ -182,9 +194,6 @@ function makeHarness(initialState, initialSettings, hostState) {
   };
   const ctx = {
     locale,
-    get(name) {
-      return name === 'modelDirectories' ? modelDirectories : undefined;
-    },
     slots: {
       inject(_name, callback) {
         callback();
@@ -198,6 +207,7 @@ function makeHarness(initialState, initialSettings, hostState) {
       },
     },
     effect(fn) {
+      effectFns.push(fn);
       effects.push(fn());
     },
   };
@@ -241,7 +251,19 @@ function makeHarness(initialState, initialSettings, hostState) {
     }
   }
 
-  return { clock, document, storage, read, tick, component, buttons, texts, effects, model };
+  return {
+    clock,
+    document,
+    storage,
+    read,
+    tick,
+    component,
+    buttons,
+    texts,
+    effects,
+    effectFns,
+    styleTags,
+  };
 }
 function scenario(title, run) {
   console.log('\n# ' + title);
@@ -573,6 +595,95 @@ await scenarioAsync('a long turn is nudged, then disappears with its turn', asyn
     inputsOf(settingsPage()).filter((field) => field.props.type === 'number')[4].props.value ===
       '35',
   );
+});
+
+await scenarioAsync('an older host settings snapshot never reverts a newer local edit', async () => {
+  const host = {
+    day: todayKey(),
+    usedSec: 0,
+    settings: {
+      timerEnabled: true,
+      limitMinutes: 300,
+      preIntervalMinutes: 60,
+      tokenAlertEnabled: true,
+      tokenAlertMillion: 200,
+      taskWatchEnabled: true,
+      taskWarnMinutes: 30,
+      taskStopMinutes: 45,
+    },
+    settingsChangedAt: 1000,
+  };
+  const h = makeHarness(
+    { day: todayKey(), usedSec: 0, dismissed: false },
+    { limitMinutes: 30, settingsChangedAt: 5000 },
+    host,
+  );
+  const settingsPage = h.component('settings.section', 'health-usage');
+  await flush();
+  const limitField = () =>
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'number')[0];
+  check(
+    'the newer local limit survives the older host snapshot',
+    limitField().props.value === '30',
+    limitField().props.value,
+  );
+});
+
+await scenarioAsync('a newer host settings snapshot is adopted', async () => {
+  const host = {
+    day: todayKey(),
+    usedSec: 0,
+    settings: {
+      timerEnabled: true,
+      limitMinutes: 300,
+      preIntervalMinutes: 60,
+      tokenAlertEnabled: true,
+      tokenAlertMillion: 200,
+      taskWatchEnabled: true,
+      taskWarnMinutes: 30,
+      taskStopMinutes: 45,
+    },
+    settingsChangedAt: 9000,
+  };
+  const h = makeHarness(
+    { day: todayKey(), usedSec: 0, dismissed: false },
+    { limitMinutes: 30, settingsChangedAt: 5000 },
+    host,
+  );
+  const settingsPage = h.component('settings.section', 'health-usage');
+  await flush();
+  const limitField = () =>
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'number')[0];
+  check(
+    'the host limit replaces the older local one',
+    limitField().props.value === '300',
+    limitField().props.value,
+  );
+});
+
+await scenarioAsync('host task entries cannot reach Object.prototype', async () => {
+  const host = {
+    day: todayKey(),
+    usedSec: 0,
+    activeTasks: JSON.parse(
+      '{"__proto__":{"startedAt":1,"warnMinutes":30,"stopMinutes":45},"constructor":{"startedAt":1}}',
+    ),
+  };
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false }, undefined, host);
+  const notice = h.component('conversation.input.dock', 'task-watch');
+  await flush();
+  check('a __proto__ session id is not rendered', notice({ sessionId: '__proto__' }) === null);
+  check('a constructor session id is not rendered', notice({ sessionId: 'constructor' }) === null);
+  check('Object.prototype stays clean', Object.prototype.startedAt === undefined);
+});
+
+scenario('re-applying the module replaces its style tag instead of duplicating it', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
+  const applyStyles = h.effectFns[1];
+  check('the module registered one style tag', h.styleTags.length === 1, h.styleTags.length);
+  applyStyles();
+  const connected = h.styleTags.filter((tag) => tag.connected);
+  check('exactly one style tag stays connected', connected.length === 1, connected.length);
 });
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));

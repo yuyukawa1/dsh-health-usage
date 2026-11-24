@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 yuyukawa1
+
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -29,6 +32,8 @@ const TASK_WATCH_STOP_MAX_MINUTES = 240
 const TASK_WATCH_DEFAULT_WARN_MINUTES = 30
 const TASK_WATCH_DEFAULT_STOP_MINUTES = 45
 const TASK_WATCH_TICK_MS = 15 * 1000
+/* Upper bound for in-memory turn tracking; a lost turn/end must not leak. */
+const MAX_TRACKED_TURNS = 200
 const MAX_USAGE_SECONDS = 24 * 60 * 60
 const MAX_STATE_BYTES = 8 * 1024
 
@@ -122,7 +127,13 @@ export function normalizeUsageState(payload) {
    the newest deliberate change: a plain state flush carries no timestamp and is
    ignored unless neither side has one (older clients). */
 export function mergeUsageState(existing, incoming) {
-  if (!existing || existing.day !== incoming.day) return incoming
+  if (!existing) return incoming
+  if (existing.day !== incoming.day) {
+    /* A tab left open across midnight can flush yesterday's record after the
+       new day has already been written. Days are ISO dates, so the later string
+       is the newer day; never let an older day roll the counter back. */
+    return incoming.day > existing.day ? incoming : existing
+  }
   const existingStamp = Number(existing.settingsChangedAt) || 0
   const incomingStamp = Number(incoming.settingsChangedAt) || 0
   const takeIncoming =
@@ -169,6 +180,12 @@ export function apply(ctx) {
        one mid-flight would only silently break delegated work. */
     if (session?.header?.origin === 'subagent') return
     if (type === 'turn/start') {
+      if (!startedTurns.has(sessionId) && startedTurns.size >= MAX_TRACKED_TURNS) {
+        /* Drop the oldest entry: a turn whose end event was lost (Host reload,
+           crashed renderer) must not make this map grow without bound. */
+        const oldest = startedTurns.keys().next().value
+        if (oldest !== undefined) startedTurns.delete(oldest)
+      }
       startedTurns.set(sessionId, { startedAt: Date.now() })
       return
     }
@@ -176,7 +193,9 @@ export function apply(ctx) {
   }
 
   /* The same cancel the session controller uses for its own Stop button:
-     keepInbox keeps the user's queued messages for the next turn. */
+     keepInbox keeps the user's queued messages for the next turn.
+     Returns 'stopped' | 'finished' | 'missing' | 'failed'; 'failed' must keep
+     the entry so the next tick retries instead of losing the turn. */
   function stopLongTurn(sessionId) {
     let agent = null
     try {
@@ -184,26 +203,33 @@ export function apply(ctx) {
     } catch {
       agent = null
     }
-    if (!agent || agent.status !== 'running') return false
+    if (!agent) return 'missing'
+    if (agent.status !== 'running') return 'finished'
     try {
       agent.cancel({ kind: 'user' }, { keepInbox: true })
-      return true
+      return 'stopped'
     } catch {
-      return false
+      return 'failed'
     }
   }
 
   function watchTurns() {
     if (startedTurns.size === 0) return
     const settings = taskSettings()
-    if (settings !== null && settings.taskWatchEnabled === false) return
+    if (settings !== null && settings.taskWatchEnabled === false) {
+      /* Nothing is watched while the switch is off, so drop the entries instead
+         of accumulating one per turn forever. */
+      startedTurns.clear()
+      return
+    }
     const stopMinutes = settings?.taskStopMinutes ?? TASK_WATCH_DEFAULT_STOP_MINUTES
     const now = Date.now()
     for (const [sessionId, entry] of Array.from(startedTurns)) {
       if (now - entry.startedAt < stopMinutes * 60 * 1000) continue
-      const stopped = stopLongTurn(sessionId)
+      const outcome = stopLongTurn(sessionId)
+      if (outcome === 'failed') continue
       startedTurns.delete(sessionId)
-      if (stopped) {
+      if (outcome === 'stopped') {
         ctx.logger?.info?.(
           `[health-usage] 单轮任务超过 ${stopMinutes} 分钟，已自动停止会话 ${sessionId}`,
         )
@@ -230,12 +256,21 @@ export function apply(ctx) {
       kind: 'exact',
       path: STATE_ROUTE,
       handler(request, response) {
-        const sendJson = (status, body) => {
+        /* The client can navigate away mid-POST; a write to the closed response
+           would throw inside the route. `settled` makes every answer a no-op
+           once the request is aborted or the response is already gone. */
+        let settled = false
+        const finish = (status, body, headers = {}) => {
+          if (settled || response.writableEnded || response.destroyed || response.headersSent) {
+            return
+          }
+          settled = true
           response.writeHead(status, {
             'content-type': 'application/json; charset=utf-8',
             'cache-control': 'no-store',
+            ...headers,
           })
-          if (request.method === 'HEAD') {
+          if (request.method === 'HEAD' || body === undefined) {
             response.end()
             return
           }
@@ -245,17 +280,29 @@ export function apply(ctx) {
           const state = readUsageState()
           /* activeTasks is live-only; the normalizer ignores it on POST, so a
              client flush can never persist the watchdog's memory. */
-          sendJson(200, {
+          finish(200, {
             ...(state ?? {}),
             activeTasks: activeTasksPayload(),
           })
           return
         }
         if (request.method !== 'POST') {
-          response.writeHead(405, { allow: 'GET, HEAD, POST' })
-          response.end()
+          finish(405, undefined, { allow: 'GET, HEAD, POST' })
           return
         }
+        /* Reject an oversized body before buffering it. */
+        const declaredLength = Number(request.headers?.['content-length'])
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_STATE_BYTES) {
+          request.resume()
+          finish(413)
+          return
+        }
+        request.on('aborted', () => {
+          settled = true
+        })
+        request.on('error', () => {
+          settled = true
+        })
         const chunks = []
         let size = 0
         let tooLarge = false
@@ -269,9 +316,9 @@ export function apply(ctx) {
           chunks.push(Buffer.from(chunk))
         })
         request.on('end', () => {
+          if (settled) return
           if (tooLarge) {
-            response.writeHead(413)
-            response.end()
+            finish(413)
             return
           }
           let normalized = null
@@ -281,17 +328,12 @@ export function apply(ctx) {
             normalized = null
           }
           if (normalized === null) {
-            response.writeHead(400)
-            response.end()
+            finish(400)
             return
           }
           const merged = mergeUsageState(readUsageState(), normalized)
           writeUsageState(merged)
-          response.writeHead(200, {
-            'content-type': 'application/json; charset=utf-8',
-            'cache-control': 'no-store',
-          })
-          response.end(JSON.stringify(merged))
+          finish(200, merged)
         })
       },
     }),

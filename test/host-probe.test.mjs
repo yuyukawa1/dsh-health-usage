@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 yuyukawa1
+
 /**
  * Development-only checks for the Host half's state normalizer and merger.
  *
@@ -243,6 +246,22 @@ check(
   normalizeUsageState({ day: '2026-11-16', usedSec: 1, settingsChangedAt: 1234 }).settingsChangedAt === 1234,
 );
 check('merge without an existing state takes the incoming one', mergeUsageState(null, later) === later);
+
+/* A tab left open across midnight keeps reporting yesterday. Its late flush
+   must not overwrite the newer day with the stale counter. */
+const newerDay = normalizeUsageState({ day: '2026-11-17', usedSec: 100 });
+const staleDay = normalizeUsageState({ day: '2026-11-16', usedSec: 9000, dismissed: true });
+check(
+  'merge keeps the newer day when a stale tab flushes yesterday',
+  mergeUsageState(newerDay, staleDay).day === '2026-11-17' &&
+    mergeUsageState(newerDay, staleDay).usedSec === 100,
+  mergeUsageState(newerDay, staleDay),
+);
+check(
+  'merge accepts the newer day from either side',
+  mergeUsageState(staleDay, newerDay).day === '2026-11-17',
+  mergeUsageState(staleDay, newerDay),
+);
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
 process.exitCode = failures === 0 ? 0 : 1;

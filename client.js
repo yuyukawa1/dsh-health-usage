@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 yuyukawa1
+
 /**
  * Healthy usage breaks (Client half).
  *
@@ -33,7 +36,7 @@ window.__ModuleLoader__.load({
 
     /* The timer switch, the daily limit, the pre-limit interval, and the
        session-token nudge. The defaults keep the 3-hour rule the plugin shipped
-       with, plus one nudge per 100M tokens in a single session. */
+       with, plus one nudge per 200M tokens in a single session. */
     const DEFAULT_SETTINGS = {
       timerEnabled: true,
       limitMinutes: 180,
@@ -56,8 +59,8 @@ window.__ModuleLoader__.load({
     const TASK_STOP_MAX_MINUTES = 240;
     /* The banner counts up between Host polls (the Host supplies startedAt). */
     const TASK_WATCH_TICK_MS = 15000;
-    /* Acknowledging "don't remind me for this session" stores a count the
-       session can never reach (100M × 1e9 tokens), so it stays muted. */
+    /* Acknowledging "don't remind me for this session" stores a token count no
+       real session can reach (1e15 tokens), so the banner stays muted. */
     const TOKEN_ALERT_MUTED_AT = 1e15;
     const TOKEN_ALERTS_MAX_SESSIONS = 200;
     const TOKENS_PER_MILLION = 1000000;
@@ -576,21 +579,14 @@ window.__ModuleLoader__.load({
           };
         },
         set,
-        exportSettings() {
-          return {
-            timerEnabled: state.timerEnabled,
-            limitMinutes: state.limitMinutes,
-            preIntervalMinutes: state.preIntervalMinutes,
-            tokenAlertEnabled: state.tokenAlertEnabled,
-            tokenAlertMillion: state.tokenAlertMillion,
-            taskWatchEnabled: state.taskWatchEnabled,
-            taskWarnMinutes: state.taskWarnMinutes,
-            taskStopMinutes: state.taskStopMinutes,
-            settingsChangedAt: state.settingsChangedAt,
-          };
-        },
         adopt(remote, changedAt) {
           if (!remote || typeof remote !== 'object') return;
+          /* A settings change is deliberate and timestamped: a Host file written
+             earlier must not undo a newer local change (for example when the
+             Host route was unavailable while the user edited the settings). */
+          const remoteStamp = Number(changedAt);
+          const stamp = Number.isFinite(remoteStamp) && remoteStamp > 0 ? Math.floor(remoteStamp) : 0;
+          if (stamp < state.settingsChangedAt) return;
           const next = { ...state };
           if (typeof remote.timerEnabled === 'boolean') next.timerEnabled = remote.timerEnabled;
           if (Number.isFinite(Number(remote.limitMinutes))) {
@@ -614,8 +610,7 @@ window.__ModuleLoader__.load({
           if (Number.isFinite(Number(remote.taskStopMinutes))) {
             next.taskStopMinutes = clampTaskStop(Number(remote.taskStopMinutes), next.taskWarnMinutes);
           }
-          const stamp = Number(changedAt);
-          if (Number.isFinite(stamp) && stamp > 0) next.settingsChangedAt = Math.floor(stamp);
+          next.settingsChangedAt = stamp;
           if (
             next.timerEnabled === state.timerEnabled &&
             next.limitMinutes === state.limitMinutes &&
@@ -766,6 +761,9 @@ window.__ModuleLoader__.load({
         const next = {};
         if (remote && typeof remote === 'object') {
           for (const [sessionId, entry] of Object.entries(remote)) {
+            /* Session ids come from the Host, but never let a hostile key such
+               as __proto__ reach an object assignment. */
+            if (!safeAlertKey(sessionId)) continue;
             if (!entry || typeof entry !== 'object') continue;
             const startedAt = Number(entry.startedAt);
             if (!Number.isFinite(startedAt) || startedAt <= 0) continue;
@@ -799,8 +797,10 @@ window.__ModuleLoader__.load({
         },
         adopt,
         acknowledge(sessionId, startedAt) {
-          if (!sessionId) return;
-          acknowledged = { ...acknowledged, [sessionId]: startedAt };
+          if (!safeAlertKey(sessionId)) return;
+          const started = Number(startedAt);
+          if (!Number.isFinite(started) || started <= 0) return;
+          acknowledged = { ...acknowledged, [sessionId]: started };
           notify();
         },
       };
@@ -867,6 +867,8 @@ window.__ModuleLoader__.load({
         if (
           computed.usedSec === snapshot.usedSec &&
           computed.limitSec === snapshot.limitSec &&
+          computed.limitMinutes === snapshot.limitMinutes &&
+          computed.reminderThresholdSec === snapshot.reminderThresholdSec &&
           computed.reminderVisible === snapshot.reminderVisible
         ) {
           return;
@@ -1039,6 +1041,9 @@ window.__ModuleLoader__.load({
       let timer = null;
       let stopped = false;
       let inFlight = false;
+      /* A state change that arrives while a POST is in flight must be sent
+         once that request settles instead of being dropped. */
+      let pending = false;
 
       function payload() {
         const settings = settingsStore.getSnapshot();
@@ -1064,7 +1069,10 @@ window.__ModuleLoader__.load({
           window.clearTimeout(timer);
           timer = null;
         }
-        if (inFlight) return;
+        if (inFlight) {
+          pending = true;
+          return;
+        }
         inFlight = true;
         window
           .fetch(STATE_ROUTE, {
@@ -1076,6 +1084,10 @@ window.__ModuleLoader__.load({
           .catch(() => {})
           .finally(() => {
             inFlight = false;
+            if (pending && !stopped) {
+              pending = false;
+              flush(true);
+            }
           });
       }
 
@@ -1164,6 +1176,13 @@ window.__ModuleLoader__.load({
         );
 
         ctx.effect(() => {
+          /* A hot reload can re-apply this module before the previous effect is
+             disposed; drop a stale tag so the CSS is not registered twice. */
+          for (const stale of Array.from(
+            document.querySelectorAll('style[data-plugin="' + PACKAGE + '"]'),
+          )) {
+            stale.remove();
+          }
           const tag = document.createElement('style');
           tag.dataset.plugin = PACKAGE;
           tag.textContent = CSS;
@@ -1401,7 +1420,10 @@ window.__ModuleLoader__.load({
           const watch = useStoreSnapshot(taskWatchStore);
           useLocaleRevision(locale);
           const [, setClock] = React.useState(0);
-          const task = sessionId ? watch.active[sessionId] : null;
+          const task =
+            sessionId && Object.prototype.hasOwnProperty.call(watch.active, sessionId)
+              ? watch.active[sessionId]
+              : null;
           /* Count up between polls; the Host only wakes me every minute. */
           React.useEffect(() => {
             if (!task) return undefined;
@@ -1410,7 +1432,13 @@ window.__ModuleLoader__.load({
           }, [task]);
           if (!settings.taskWatchEnabled || !task) return null;
           const startedAt = Number(task.startedAt) || 0;
-          if (!startedAt || watch.acknowledged[sessionId] === startedAt) return null;
+          const acknowledgedAt = Object.prototype.hasOwnProperty.call(
+            watch.acknowledged,
+            sessionId,
+          )
+            ? watch.acknowledged[sessionId]
+            : undefined;
+          if (!startedAt || acknowledgedAt === startedAt) return null;
           const warnMinutes = Number(task.warnMinutes) || settings.taskWarnMinutes;
           const stopMinutes = Number(task.stopMinutes) || settings.taskStopMinutes;
           const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
