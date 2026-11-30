@@ -22,8 +22,10 @@
 提交前请在本地执行与 CI 相同的检查：
 
 ```bash
-node --check index.js client.js
-node test/*.test.mjs
+node --check index.js
+node --check client.js
+node test/host-probe.test.mjs
+node test/client-logic.test.mjs
 ```
 
 若本机没有独立的 Node.js，可将 DSH 自带的 Electron 当作 Node.js 使用：

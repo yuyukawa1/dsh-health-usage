@@ -6,13 +6,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        请先看 README 的「能力与限制」。如果是 DeepSeek Harness 本体的问题，请提到 DSH 主仓库。
+        请先看 README 的「已知限制」。如果是 DeepSeek Harness 本体的问题，请提到 DSH 主仓库。
   - type: input
     id: plugin_version
     attributes:
       label: 插件版本
       description: package.json 里的 version
-      placeholder: "0.4.8"
+      placeholder: "0.10.4"
     validations:
       required: true
   - type: input
@@ -34,7 +34,7 @@ body:
     id: logs
     attributes:
       label: 相关日志
-      description: 插件日志路径见 README；截图也可以
+      description: 可粘贴 Host 日志中与 dsh-health-usage 相关的行；截图也可以
       render: shell
   - type: textarea
     id: expected
@@ -47,5 +47,5 @@ body:
       options:
         - label: 已确认不是 DSH 本体或其它插件导致
           required: true
-        - label: 已阅读 README 的「能力与限制」
+        - label: 已阅读 README 的「已知限制」
           required: true

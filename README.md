@@ -1,6 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-0.10.4-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
@@ -89,7 +90,7 @@
 ## 已知限制
 
 - 只统计 **DSH Web UI 前台可见** 的时间：窗口切走或最小化后不计时，因此「开着 DSH 的时长」可能略多于统计值。
-- 达到上限后如果一直停留在 DSH 里，提醒卡片会持续显示；点「知道了」只关闭当前这一档，到下一个提醒节点会再次出现。
+- 达到上限后，提醒卡片按 20 分钟一档反复出现；点「知道了」只关闭当前这一档，到下一个提醒节点会再次出现。
 - 同一浏览器中打开多个 DSH 窗口/标签页时，各自计时并写同一份 Host 状态；Host 对同一天取较大值，后写入的较小值不会把累计改小，各标签页最多约 1 分钟后对齐。设置以最后一次手动修改（按时间戳）为准，周期性状态同步不会把新设置改回旧值。
 - Host 状态文件按 profile 分别存放，不同 profile 的数据互不影响。
 - 会话 token 的「知道了」与「本会话不再提醒」只记在浏览器 localStorage；清空浏览器数据或更换 origin 后会重新提醒。Host 端只同步设置与计时状态。
