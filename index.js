@@ -75,12 +75,23 @@ function clampInteger(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, Math.round(number)))
 }
 
+/* Only a real calendar date is a usable state day: a corrupt or hostile
+   "2026-02-31"/"9999-99-99" must not become a lexical maximum that blocks every
+   later day in mergeUsageState. */
+function isCalendarDay(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
 export function normalizeUsageState(payload) {
   if (!payload || typeof payload !== 'object') return null
-  const day =
-    typeof payload.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.day)
-      ? payload.day
-      : null
+  const day = isCalendarDay(payload.day) ? payload.day : null
   const usedSec = clampInteger(payload.usedSec, 0, MAX_USAGE_SECONDS)
   if (day === null || usedSec === null) return null
   const settings = payload.settings && typeof payload.settings === 'object' ? payload.settings : {}
@@ -131,8 +142,19 @@ export function mergeUsageState(existing, incoming) {
   if (existing.day !== incoming.day) {
     /* A tab left open across midnight can flush yesterday's record after the
        new day has already been written. Days are ISO dates, so the later string
-       is the newer day; never let an older day roll the counter back. */
-    return incoming.day > existing.day ? incoming : existing
+       is the newer day; never let an older day roll the counter back. The day's
+       counters come from the newer day, but a settings change is dated by
+       settingsChangedAt and must survive the rollover whichever day carried it. */
+    const newer = incoming.day > existing.day ? incoming : existing
+    const older = newer === incoming ? existing : incoming
+    const newerStamp = Number(newer.settingsChangedAt) || 0
+    const olderStamp = Number(older.settingsChangedAt) || 0
+    const merged = { ...newer, updatedAt: Date.now() }
+    if (olderStamp > newerStamp && older.settings) {
+      merged.settings = older.settings
+      merged.settingsChangedAt = olderStamp
+    }
+    return merged
   }
   const existingStamp = Number(existing.settingsChangedAt) || 0
   const incomingStamp = Number(incoming.settingsChangedAt) || 0

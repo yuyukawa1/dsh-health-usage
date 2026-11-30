@@ -661,6 +661,25 @@ await scenarioAsync('a newer host settings snapshot is adopted', async () => {
   );
 });
 
+await scenarioAsync('host acknowledgements and dismissals sync without more counted seconds', async () => {
+  const host = { day: todayKey(), usedSec: 600, ackedThroughSec: 3600 };
+  const h = makeHarness(
+    { day: todayKey(), usedSec: 600, ackedThroughSec: 0, dismissed: false },
+    undefined,
+    host,
+  );
+  h.component('shell.overlay', 'health-usage');
+  h.tick(12);
+  await flush();
+  check('an acknowledgement from another tab is adopted', h.read().ackedThroughSec === 3600, h.read());
+  check('a lower host total never lowers local seconds', h.read().usedSec >= 600, h.read());
+
+  host.dismissed = true;
+  h.tick(12);
+  await flush();
+  check('a dismissal from another tab is adopted', h.read().dismissed === true, h.read());
+});
+
 await scenarioAsync('host task entries cannot reach Object.prototype', async () => {
   const host = {
     day: todayKey(),

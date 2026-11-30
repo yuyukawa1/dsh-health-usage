@@ -325,7 +325,7 @@ window.__ModuleLoader__.load({
       'reminder.ack': '知道了',
       'reminder.dismiss': '今天不再提醒',
       'settings.section': '健康使用',
-      'settings.today': '今日已用 {duration}，数据只保存在当前浏览器。',
+      'settings.today': '今日已用 {duration}，数据只保存在本机。',
       'settings.timerTitle': '每日计时与休息提醒',
       'settings.timerHint': '只在 DSH 窗口可见且聚焦时计时；达到上限后弹出休息提醒。',
       'settings.limitTitle': '每日上限',
@@ -373,7 +373,7 @@ window.__ModuleLoader__.load({
       'reminder.ack': 'Got it',
       'reminder.dismiss': "Don't remind me today",
       'settings.section': 'Healthy usage',
-      'settings.today': 'Used {duration} today. Stored only in this browser.',
+      'settings.today': 'Used {duration} today. Stored on this machine only.',
       'settings.timerTitle': 'Daily timer and rest reminders',
       'settings.timerHint': 'Counts only while the DSH window is visible and focused. A rest reminder appears at the daily limit.',
       'settings.limitTitle': 'Daily limit',
@@ -985,17 +985,24 @@ window.__ModuleLoader__.load({
         if (!remote || typeof remote !== 'object') return;
         if (remote.day !== todayKey()) return;
         const usedSec = Number(remote.usedSec);
-        if (!Number.isFinite(usedSec) || usedSec <= state.usedSec) return;
+        const used = Number.isFinite(usedSec) ? Math.min(Math.max(0, usedSec), 24 * 3600) : 0;
         const acked = Number(remote.ackedThroughSec);
+        const ackedThroughSec =
+          Number.isFinite(acked) && acked > 0 ? Math.min(acked, 24 * 3600) : 0;
+        const dismissed = remote.dismissed === true;
+        /* Acknowledge/dismiss from another tab or port must sync even when it
+           did not add seconds; counters stay monotonic and never un-dismiss. */
+        const advances =
+          used > state.usedSec ||
+          ackedThroughSec > state.ackedThroughSec ||
+          (dismissed && !state.dismissed);
+        if (!advances) return;
         sync(
           {
             ...state,
-            usedSec: Math.min(Math.max(0, usedSec), 24 * 3600),
-            ackedThroughSec:
-              Number.isFinite(acked) && acked > 0
-                ? Math.min(acked, 24 * 3600)
-                : state.ackedThroughSec,
-            dismissed: remote.dismissed === true,
+            usedSec: Math.max(state.usedSec, used),
+            ackedThroughSec: Math.max(state.ackedThroughSec, ackedThroughSec),
+            dismissed: state.dismissed || dismissed,
           },
           true,
         );

@@ -208,6 +208,14 @@ check(
 
 check('usage state rejects a missing day', normalizeUsageState({ usedSec: 10 }) === null);
 check('usage state rejects a malformed day', normalizeUsageState({ day: '16/11/2026', usedSec: 10 }) === null);
+check(
+  'usage state rejects an impossible calendar day',
+  normalizeUsageState({ day: '2026-02-31', usedSec: 10 }) === null,
+);
+check(
+  'usage state rejects an out-of-range month',
+  normalizeUsageState({ day: '2026-13-01', usedSec: 10 }) === null,
+);
 check('usage state rejects a non-object', normalizeUsageState('nope') === null);
 
 /* Two tabs post their own totals; the Host keeps the larger same-day value. */
@@ -261,6 +269,27 @@ check(
   'merge accepts the newer day from either side',
   mergeUsageState(staleDay, newerDay).day === '2026-11-17',
   mergeUsageState(staleDay, newerDay),
+);
+
+/* A deliberate settings change must also survive the midnight rollover: the
+   fresh day carries the new counters, the older day carries the newer stamp. */
+const settingsOnOldDay = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 9000,
+  settings: { limitMinutes: 90 },
+  settingsChangedAt: 5000,
+});
+const freshNewDay = normalizeUsageState({ day: '2026-11-17', usedSec: 10 });
+check(
+  'merge keeps a deliberate settings change across the day rollover',
+  mergeUsageState(settingsOnOldDay, freshNewDay).settings.limitMinutes === 90 &&
+    mergeUsageState(settingsOnOldDay, freshNewDay).day === '2026-11-17',
+  mergeUsageState(settingsOnOldDay, freshNewDay),
+);
+check(
+  'merge keeps a deliberate settings change when the new day arrives first',
+  mergeUsageState(freshNewDay, settingsOnOldDay).settings.limitMinutes === 90,
+  mergeUsageState(freshNewDay, settingsOnOldDay),
 );
 
 console.log('\n' + (failures === 0 ? 'all checks passed' : failures + ' check(s) failed'));
