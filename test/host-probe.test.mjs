@@ -69,14 +69,14 @@ check(
   defaults.ackedThroughSec === 0 &&
     defaults.dismissed === false &&
     defaults.settings.timerEnabled === true &&
-    defaults.settings.limitMinutes === 180 &&
-    defaults.settings.preIntervalMinutes === 60,
+    defaults.settings.limitMinutes === 120 &&
+    defaults.settings.preIntervalMinutes === 45,
   defaults,
 );
 
 check(
-  'session token reminders default to on at 200M',
-  defaults.settings.tokenAlertEnabled === true && defaults.settings.tokenAlertMillion === 200,
+  'session token reminders default to on at 150M',
+  defaults.settings.tokenAlertEnabled === true && defaults.settings.tokenAlertMillion === 150,
   defaults.settings,
 );
 check(
@@ -88,9 +88,9 @@ check(
   normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 99999 } }).settings,
 );
 check(
-  'a malformed token threshold falls back to 200M',
+  'a malformed token threshold falls back to 150M',
   normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertMillion: 'wide' } }).settings
-    .tokenAlertMillion === 200,
+    .tokenAlertMillion === 150,
 );
 check(
   'only an explicit false switches token reminders off',
@@ -100,10 +100,10 @@ check(
       .tokenAlertEnabled === false,
 );
 check(
-  'long-turn protection defaults to on at 30/45 minutes',
+  'long-turn protection defaults to on at 30/60 minutes',
   defaults.settings.taskWatchEnabled === true &&
     defaults.settings.taskWarnMinutes === 30 &&
-    defaults.settings.taskStopMinutes === 45,
+    defaults.settings.taskStopMinutes === 60,
   defaults.settings,
 );
 const taskClamped = normalizeUsageState({

@@ -30,7 +30,7 @@ const TASK_WATCH_WARN_MAX_MINUTES = 180
 const TASK_WATCH_STOP_MIN_MINUTES = 10
 const TASK_WATCH_STOP_MAX_MINUTES = 240
 const TASK_WATCH_DEFAULT_WARN_MINUTES = 30
-const TASK_WATCH_DEFAULT_STOP_MINUTES = 45
+const TASK_WATCH_DEFAULT_STOP_MINUTES = 60
 const TASK_WATCH_TICK_MS = 15 * 1000
 /* Upper bound for in-memory turn tracking; a lost turn/end must not leak. */
 const MAX_TRACKED_TURNS = 200
@@ -112,15 +112,15 @@ export function normalizeUsageState(payload) {
     dismissed: payload.dismissed === true,
     settings: {
       timerEnabled: settings.timerEnabled !== false,
-      limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 180,
-      preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 60,
-      /* One session-token nudge per configured step; 200 means 200M tokens. */
+      limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 120,
+      preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 45,
+      /* One session-token nudge per configured step; 150 means 150M tokens. */
       tokenAlertEnabled: settings.tokenAlertEnabled !== false,
       tokenAlertMillion: clampInteger(
         settings.tokenAlertMillion,
         TOKEN_ALERT_MIN_MILLION,
         TOKEN_ALERT_MAX_MILLION,
-      ) ?? 200,
+      ) ?? 150,
       /* A single turn that runs too long is reminded, then stopped. */
       taskWatchEnabled: settings.taskWatchEnabled !== false,
       taskWarnMinutes,

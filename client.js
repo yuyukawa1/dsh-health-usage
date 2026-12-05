@@ -35,17 +35,18 @@ window.__ModuleLoader__.load({
     const HOST_SYNC_POLL_MS = 60 * 1000;
 
     /* The timer switch, the daily limit, the pre-limit interval, and the
-       session-token nudge. The defaults keep the 3-hour rule the plugin shipped
-       with, plus one nudge per 200M tokens in a single session. */
+       session-token nudge. The defaults mirror the author's daily setup: a
+       2-hour limit, a nudge every 45 minutes before it, one token nudge per
+       150M tokens, and a turn stopped at 60 minutes. */
     const DEFAULT_SETTINGS = {
       timerEnabled: true,
-      limitMinutes: 180,
-      preIntervalMinutes: 60,
+      limitMinutes: 120,
+      preIntervalMinutes: 45,
       tokenAlertEnabled: true,
-      tokenAlertMillion: 200,
+      tokenAlertMillion: 150,
       taskWatchEnabled: true,
       taskWarnMinutes: 30,
-      taskStopMinutes: 45,
+      taskStopMinutes: 60,
     };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
@@ -90,16 +91,43 @@ window.__ModuleLoader__.load({
         flex: none;
         align-self: center;
       }
+      /* Traffic-light ring: green while comfortable, amber near the daily
+         limit, red once the limit is reached. The three hues are the classic
+         red / amber / green set rather than theme tokens so they read the same
+         in every DSH theme. */
+      .dhu-pill {
+        --dhu-tone: #4caf50;
+      }
+      .dhu-pill--warn {
+        --dhu-tone: #ffc107;
+      }
       .dhu-pill--over {
-        color: var(--dsw-alias-label-secondary);
+        --dhu-tone: #f44336;
+      }
+      :root[data-theme='dark'] .dhu-pill {
+        --dhu-tone: #81c784;
+      }
+      :root[data-theme='dark'] .dhu-pill--warn {
+        --dhu-tone: #ffd54f;
+      }
+      :root[data-theme='dark'] .dhu-pill--over {
+        --dhu-tone: #ef5350;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) .dhu-pill {
+          --dhu-tone: #81c784;
+        }
+        :root:not([data-theme]) .dhu-pill--warn {
+          --dhu-tone: #ffd54f;
+        }
+        :root:not([data-theme]) .dhu-pill--over {
+          --dhu-tone: #ef5350;
+        }
       }
       .dhu-ring {
         display: block;
         flex: none;
-        color: var(--dsw-alias-brand-primary);
-      }
-      .dhu-pill--over .dhu-ring {
-        color: var(--dsw-alias-state-warn-primary);
+        color: var(--dhu-tone);
       }
       .dhu-card {
         position: fixed;
@@ -329,16 +357,16 @@ window.__ModuleLoader__.load({
       'settings.timerTitle': '每日计时与休息提醒',
       'settings.timerHint': '只在 DSH 窗口可见且聚焦时计时；达到上限后弹出休息提醒。',
       'settings.limitTitle': '每日上限',
-      'settings.limitHint': '到达后提醒休息，可设 30–720 分钟（默认 3 小时）。',
+      'settings.limitHint': '到达后提醒休息，可设 30–720 分钟（默认 2 小时）。',
       'settings.preIntervalTitle': '达到上限前的提醒间隔',
       'settings.preIntervalHint':
-        '每格多久提醒一次，可设 10–180 分钟（默认 60 分钟）；达到上限后固定每 20 分钟。',
+        '每格多久提醒一次，可设 10–180 分钟（默认 45 分钟）；达到上限后固定每 20 分钟。',
       'settings.minutes': '分钟',
       'settings.tokenTitle': '会话 Token 用量提醒',
       'settings.tokenHint':
         '单个会话累计 token 用量每再增加一个阈值就提醒一次，提醒你及时新开会话。',
       'settings.tokenThresholdTitle': '提醒阈值',
-      'settings.tokenThresholdHint': '默认 200，可设 1–10000（百万 tokens），到达即提醒。',
+      'settings.tokenThresholdHint': '默认 150，可设 1–10000（百万 tokens），到达即提醒。',
       'settings.million': '百万 tokens',
       'settings.taskTitle': '单轮任务超时保护',
       'settings.taskHint': '单个任务（一轮对话）跑太久时提醒，并在到达停止时间后自动停止这一轮。',
@@ -346,7 +374,7 @@ window.__ModuleLoader__.load({
       'settings.taskWarnHint': '单轮运行超过该时长就提醒，可设 5–180 分钟（默认 30）。',
       'settings.taskStopTitle': '自动停止时间',
       'settings.taskStopHint':
-        '单轮运行超过该时长会自动停止，可设 10–240 分钟（默认 45），且至少比提醒时间晚 5 分钟。',
+        '单轮运行超过该时长会自动停止，可设 10–240 分钟（默认 60），且至少比提醒时间晚 5 分钟。',
       'token.title': '本会话 Token 用量偏高',
       'token.body':
         '本会话已累计使用 {total} tokens，每再累计 {step} 会再提醒一次。会话越长，上下文越重、花费越高；建议新开会话继续，或先精简上下文。',
@@ -377,16 +405,16 @@ window.__ModuleLoader__.load({
       'settings.timerTitle': 'Daily timer and rest reminders',
       'settings.timerHint': 'Counts only while the DSH window is visible and focused. A rest reminder appears at the daily limit.',
       'settings.limitTitle': 'Daily limit',
-      'settings.limitHint': 'Reminds you to rest when reached. 30–720 minutes (3 hours by default).',
+      'settings.limitHint': 'Reminds you to rest when reached. 30–720 minutes (2 hours by default).',
       'settings.preIntervalTitle': 'Reminder interval before the limit',
       'settings.preIntervalHint':
-        'How often to nudge you before the daily limit. 10–180 minutes (60 by default); after the limit it stays at 20 minutes.',
+        'How often to nudge you before the daily limit. 10–180 minutes (45 by default); after the limit it stays at 20 minutes.',
       'settings.minutes': 'min',
       'settings.tokenTitle': 'Session token reminders',
       'settings.tokenHint':
         'Nudges once each time one session gains another step of token usage, so you can start a fresh session in time.',
       'settings.tokenThresholdTitle': 'Reminder threshold',
-      'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (200, i.e. 200M, by default).',
+      'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (150, i.e. 150M, by default).',
       'settings.million': 'M tokens',
       'settings.taskTitle': 'Long-turn protection',
       'settings.taskHint':
@@ -1212,7 +1240,11 @@ window.__ModuleLoader__.load({
           const duration = formatMinutes(usedMinutes, t);
           const limit = formatMinutes(snapshot.limitMinutes, t);
           const over = snapshot.usedSec >= snapshot.limitSec;
-          const ratio = Math.min(1, snapshot.usedSec / snapshot.limitSec);
+          const ratio =
+            snapshot.limitSec > 0 ? Math.min(1, snapshot.usedSec / snapshot.limitSec) : 0;
+          /* Green below 80% of the limit, amber from 80% up to the limit, red
+             once the limit is reached. */
+          const tone = over ? 'over' : ratio >= 0.8 ? 'warn' : 'ok';
           const circumference = 2 * Math.PI * 5.5;
           const label = over
             ? t('pill.over', { duration })
@@ -1223,7 +1255,7 @@ window.__ModuleLoader__.load({
 
           return h(
             'div',
-            { className: over ? 'dhu-pill dhu-pill--over' : 'dhu-pill', title, 'aria-label': title },
+            { className: 'dhu-pill dhu-pill--' + tone, title, 'aria-label': title },
             h(
               'svg',
               {

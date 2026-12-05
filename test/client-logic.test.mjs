@@ -327,30 +327,30 @@ scenario('crossing the limit shows the reminder and hides after acknowledging', 
   check('card hides after dismiss', reminder() === null);
 });
 
-scenario('hourly nudges before the limit and twenty-minute nudges after it', () => {
+scenario('forty-five-minute nudges before the limit and twenty-minute nudges after it', () => {
   const pre = makeHarness({
     day: todayKey(),
-    usedSec: 3600 - 5,
+    usedSec: 2700 - 5,
     dismissed: false,
     ackedThroughSec: 0,
   });
   const preReminder = pre.component('shell.overlay', 'health-usage');
   pre.tick();
-  check('reminder appears at sixty minutes by default', preReminder() !== null);
+  check('reminder appears at forty-five minutes by default', preReminder() !== null);
   check('pre-limit copy is used', pre.texts(preReminder()).includes('reminder.titlePre'), pre.texts(preReminder()));
   pre.buttons(preReminder())[0].props.onClick();
   check('acknowledge hides the reminder', preReminder() === null);
-  check('acknowledge marks the sixty-minute tier', pre.read().ackedThroughSec === 3600, pre.read());
+  check('acknowledge marks the forty-five-minute tier', pre.read().ackedThroughSec === 2700, pre.read());
 
   const two = makeHarness({
     day: todayKey(),
-    usedSec: 7200 - 5,
+    usedSec: 5400 + 5,
     dismissed: false,
-    ackedThroughSec: 3600,
+    ackedThroughSec: 2700,
   });
   const twoReminder = two.component('shell.overlay', 'health-usage');
   two.tick();
-  check('next nudge at the two-hour mark', twoReminder() !== null);
+  check('next nudge at the ninety-minute mark', twoReminder() !== null);
 
   const over = makeHarness({
     day: todayKey(),
@@ -400,11 +400,11 @@ scenario('settings switch the timer and change the two intervals', () => {
   check('timer is on by default', boxes[0].props.checked === true);
   check('session token reminders are on by default', boxes[1].props.checked === true);
   check('long-turn protection is on by default', boxes[2].props.checked === true);
-  check('the limit defaults to 180 minutes', numbers[0].props.value === '180');
-  check('the pre-limit interval defaults to 60 minutes', numbers[1].props.value === '60');
-  check('the token threshold defaults to 200 million', numbers[2].props.value === '200');
+  check('the limit defaults to 120 minutes', numbers[0].props.value === '120');
+  check('the pre-limit interval defaults to 45 minutes', numbers[1].props.value === '45');
+  check('the token threshold defaults to 150 million', numbers[2].props.value === '150');
   check('the long-turn reminder defaults to 30 minutes', numbers[3].props.value === '30');
-  check('the long-turn stop defaults to 45 minutes', numbers[4].props.value === '45');
+  check('the long-turn stop defaults to 60 minutes', numbers[4].props.value === '60');
 
   check('under the default limit nothing reminds', reminder() === null);
 
@@ -423,6 +423,17 @@ scenario('settings switch the timer and change the two intervals', () => {
   check('the pill follows the new limit', pill().props.className.includes('dhu-pill--over'));
 });
 
+scenario('the usage ring follows a green / amber / red scale', () => {
+  const at = (minutes) =>
+    makeHarness(
+      { day: todayKey(), usedSec: minutes * 60, dismissed: false },
+      { limitMinutes: 60 },
+    ).component('conversation.session.header.utilities', 'health-usage')();
+  check('green well below the limit', at(30).props.className.includes('dhu-pill--ok'), at(30).props.className);
+  check('amber from eighty percent', at(48).props.className.includes('dhu-pill--warn'), at(48).props.className);
+  check('red once the limit is reached', at(60).props.className.includes('dhu-pill--over'), at(60).props.className);
+});
+
 scenario('a heavy session is nudged once per configured token step', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const notice = h.component('conversation.input.dock', 'token-usage');
@@ -437,9 +448,9 @@ scenario('a heavy session is nudged once per configured token step', () => {
       }),
     });
 
-  check('under the threshold nothing shows', view('s1', 199999999) === null);
-  const tree = view('s1', 200000000);
-  check('the banner appears at 200M', tree !== null && tree.props.className === 'dhu-notice', tree);
+  check('under the threshold nothing shows', view('s1', 149999999) === null);
+  const tree = view('s1', 150000000);
+  check('the banner appears at 150M', tree !== null && tree.props.className === 'dhu-notice', tree);
   check('the banner offers acknowledge and mute', h.buttons(tree).length === 2, h.buttons(tree).length);
   check(
     'every billing bucket counts toward the total',
@@ -449,14 +460,14 @@ scenario('a heavy session is nudged once per configured token step', () => {
   h.buttons(tree)[0].props.onClick();
   check(
     'acknowledge remembers the confirmed total',
-    JSON.parse(h.storage.get(TOKEN_ALERTS_KEY)).s1 === 200000000,
+    JSON.parse(h.storage.get(TOKEN_ALERTS_KEY)).s1 === 150000000,
     h.storage.get(TOKEN_ALERTS_KEY),
   );
-  check('the banner hides after acknowledging', view('s1', 200000000) === null);
-  check('the banner returns one step later', view('s1', 400000000) !== null);
-  check('another session is nudged independently', view('s2', 400000000) !== null);
+  check('the banner hides after acknowledging', view('s1', 150000000) === null);
+  check('the banner returns one step later', view('s1', 300000000) !== null);
+  check('another session is nudged independently', view('s2', 300000000) !== null);
 
-  h.buttons(view('s1', 400000000))[1].props.onClick();
+  h.buttons(view('s1', 300000000))[1].props.onClick();
   check('mute keeps that session quiet at any size', view('s1', 900000000) === null);
   check('mute leaves other sessions alone', view('s2', 400000000) !== null);
 });
