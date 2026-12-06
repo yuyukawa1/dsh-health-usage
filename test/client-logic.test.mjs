@@ -420,7 +420,7 @@ scenario('settings switch the timer and change the two intervals', () => {
     .filter((field) => field.props.type === 'number')[0]
     .props.onBlur({ target: { value: '30' } });
   check('a thirty-minute limit brings the reminder up', reminder() !== null);
-  check('the pill follows the new limit', pill().props.className.includes('dhu-pill--over'));
+  check('the pill turns amber at the new limit', pill().props.className.includes('dhu-pill--warn'), pill().props.className);
 });
 
 scenario('the usage ring follows a green / amber / red scale', () => {
@@ -431,7 +431,9 @@ scenario('the usage ring follows a green / amber / red scale', () => {
     ).component('conversation.session.header.utilities', 'health-usage')();
   check('green well below the limit', at(30).props.className.includes('dhu-pill--ok'), at(30).props.className);
   check('amber from eighty percent', at(48).props.className.includes('dhu-pill--warn'), at(48).props.className);
-  check('red once the limit is reached', at(60).props.className.includes('dhu-pill--over'), at(60).props.className);
+  check('amber through the limit', at(60).props.className.includes('dhu-pill--warn'), at(60).props.className);
+  check('amber at a hundred and twenty percent', at(72).props.className.includes('dhu-pill--warn'), at(72).props.className);
+  check('red only past a hundred and twenty percent', at(73).props.className.includes('dhu-pill--over'), at(73).props.className);
 });
 
 scenario('a heavy session is nudged once per configured token step', () => {

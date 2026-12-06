@@ -1240,11 +1240,12 @@ window.__ModuleLoader__.load({
           const duration = formatMinutes(usedMinutes, t);
           const limit = formatMinutes(snapshot.limitMinutes, t);
           const over = snapshot.usedSec >= snapshot.limitSec;
-          const ratio =
-            snapshot.limitSec > 0 ? Math.min(1, snapshot.usedSec / snapshot.limitSec) : 0;
-          /* Green below 80% of the limit, amber from 80% up to the limit, red
-             once the limit is reached. */
-          const tone = over ? 'over' : ratio >= 0.8 ? 'warn' : 'ok';
+          const usedRatio =
+            snapshot.limitSec > 0 ? snapshot.usedSec / snapshot.limitSec : 0
+          const ratio = Math.min(1, usedRatio);
+          /* Green below 80% of the limit, amber through 120%, red only past
+             that — the limit itself is a soft line, not a hard stop. */
+          const tone = usedRatio > 1.2 ? 'over' : usedRatio >= 0.8 ? 'warn' : 'ok';
           const circumference = 2 * Math.PI * 5.5;
           const label = over
             ? t('pill.over', { duration })
