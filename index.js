@@ -36,6 +36,23 @@ const TASK_WATCH_TICK_MS = 15 * 1000
 const MAX_TRACKED_TURNS = 200
 const MAX_USAGE_SECONDS = 24 * 60 * 60
 const MAX_STATE_BYTES = 8 * 1024
+/* The route is a local desktop UI detail; only a loopback Host may reach it.
+   A DNS-rebinding page resolves to 127.0.0.1 but sends its own Host header. */
+const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
+
+/* Strict switch parsing: "false"/"0"/"off" must switch off, while a missing or
+   unknown value keeps the default. */
+function toBool(value, fallback = true) {
+  if (typeof value === 'boolean') return value
+  if (value === 1) return true
+  if (value === 0) return false
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase()
+    if (normalized === 'true' || normalized === '1' || normalized === 'on') return true
+    if (normalized === 'false' || normalized === '0' || normalized === 'off') return false
+  }
+  return fallback
+}
 
 function profileDir() {
   return (
@@ -48,24 +65,45 @@ function usageStatePath() {
   return join(profileDir(), 'data', 'dsh-health-usage', 'state.json')
 }
 
-function readUsageState() {
+/* A corrupt file is preserved once, then reset; warn only on the first hit so a
+   broken profile does not flood the log on every poll. */
+let corruptStateWarned = false
+
+function readUsageState(logger) {
+  let raw
   try {
-    const parsed = JSON.parse(readFileSync(usageStatePath(), 'utf8'))
-    return normalizeUsageState(parsed)
+    raw = readFileSync(usageStatePath(), 'utf8')
   } catch {
+    /* A missing file is the normal first run, not corruption. */
+    return null
+  }
+  try {
+    return normalizeUsageState(JSON.parse(raw))
+  } catch (error) {
+    const path = usageStatePath()
+    try {
+      renameSync(path, path + '.corrupt-' + Date.now())
+    } catch {
+      /* A read-only profile or a vanished file must not break the page. */
+    }
+    if (!corruptStateWarned) {
+      corruptStateWarned = true
+      logger?.warn?.('[health-usage] 状态文件无法解析，已备份为 .corrupt-* 并重置当日计数', error)
+    }
     return null
   }
 }
 
-function writeUsageState(next) {
+function writeUsageState(next, logger) {
   try {
     const path = usageStatePath()
     mkdirSync(dirname(path), { recursive: true })
     const temporary = path + '.tmp'
     writeFileSync(temporary, JSON.stringify(next, null, 2) + '\n', 'utf8')
     renameSync(temporary, path)
-  } catch {
-    /* Keep the page working on a read-only profile. */
+  } catch (error) {
+    /* Keep the page working on a read-only profile, but leave a trace. */
+    logger?.warn?.('[health-usage] 状态文件写入失败，本次计数仅保留在内存', error)
   }
 }
 
@@ -111,7 +149,7 @@ export function normalizeUsageState(payload) {
     ackedThroughSec: clampInteger(payload.ackedThroughSec, 0, MAX_USAGE_SECONDS) ?? 0,
     dismissed: payload.dismissed === true,
     settings: {
-      timerEnabled: settings.timerEnabled !== false,
+      timerEnabled: toBool(settings.timerEnabled),
       limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 120,
       preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 45,
       /* One session-token nudge per configured step; 150 means 150M tokens. */
@@ -178,7 +216,7 @@ export function apply(ctx) {
   const startedTurns = new Map()
 
   function taskSettings() {
-    return readUsageState()?.settings ?? null
+    return readUsageState(ctx.logger)?.settings ?? null
   }
 
   function activeTasksPayload() {
@@ -208,7 +246,9 @@ export function apply(ctx) {
         const oldest = startedTurns.keys().next().value
         if (oldest !== undefined) startedTurns.delete(oldest)
       }
-      startedTurns.set(sessionId, { startedAt: Date.now() })
+      if (!startedTurns.has(sessionId)) {
+        startedTurns.set(sessionId, { startedAt: Date.now() })
+      }
       return
     }
     if (type === 'turn/end') startedTurns.delete(sessionId)
@@ -298,8 +338,16 @@ export function apply(ctx) {
           }
           response.end(JSON.stringify(body))
         }
+        /* DNS rebinding reaches 127.0.0.1 with an attacker-controlled Host; the
+           page is only ever served from loopback, so require that here too. */
+        const host = request.headers?.host
+        if (typeof host !== 'string' || !LOOPBACK_HOST.test(host)) {
+          request.resume()
+          finish(403, { error: 'loopback host required' })
+          return
+        }
         if (request.method === 'GET' || request.method === 'HEAD') {
-          const state = readUsageState()
+          const state = readUsageState(ctx.logger)
           /* activeTasks is live-only; the normalizer ignores it on POST, so a
              client flush can never persist the watchdog's memory. */
           finish(200, {
@@ -370,8 +418,8 @@ export function apply(ctx) {
             finish(400)
             return
           }
-          const merged = mergeUsageState(readUsageState(), normalized)
-          writeUsageState(merged)
+          const merged = mergeUsageState(readUsageState(ctx.logger), normalized)
+          writeUsageState(merged, ctx.logger)
           finish(200, merged)
         })
       },

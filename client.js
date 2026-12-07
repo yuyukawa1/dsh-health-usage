@@ -50,6 +50,20 @@ window.__ModuleLoader__.load({
     };
     const LIMIT_MIN_MINUTES = 30;
     const LIMIT_MAX_MINUTES = 720;
+
+    /* Strict switch parsing: a stored "false"/"0"/"off" must switch off, while a
+       missing or unknown value keeps the default. */
+    function toBool(value, fallback = true) {
+      if (typeof value === 'boolean') return value;
+      if (value === 1) return true;
+      if (value === 0) return false;
+      if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === 'true' || normalized === '1' || normalized === 'on') return true;
+        if (normalized === 'false' || normalized === '0' || normalized === 'off') return false;
+      }
+      return fallback;
+    }
     const TOKEN_ALERT_MIN_MILLION = 1;
     const TOKEN_ALERT_MAX_MILLION = 10000;
     /* A single turn that runs too long gets a reminder, then the Host stops it.
@@ -525,7 +539,7 @@ window.__ModuleLoader__.load({
             ? clampTaskWarn(taskWarn)
             : DEFAULT_SETTINGS.taskWarnMinutes;
         return {
-          timerEnabled: parsed.timerEnabled !== false,
+          timerEnabled: toBool(parsed.timerEnabled),
           limitMinutes: Number.isFinite(limit) && limit > 0 ? clampLimit(limit) : DEFAULT_SETTINGS.limitMinutes,
           preIntervalMinutes:
             Number.isFinite(preInterval) && preInterval > 0
@@ -811,6 +825,11 @@ window.__ModuleLoader__.load({
           }
         }
         if (JSON.stringify(next) === JSON.stringify(active)) return;
+        /* An ended turn never comes back with the same session id; drop its
+           acknowledgement so the map cannot grow one key per session forever. */
+        for (const sessionId of Object.keys(acknowledged)) {
+          if (!Object.prototype.hasOwnProperty.call(next, sessionId)) delete acknowledged[sessionId];
+        }
         active = next;
         notify();
       }
@@ -1079,6 +1098,9 @@ window.__ModuleLoader__.load({
       /* A state change that arrives while a POST is in flight must be sent
          once that request settles instead of being dropped. */
       let pending = false;
+      /* The exact body of the last acknowledged Host write: a poll that adopts
+         nothing new must not schedule an identical POST every minute. */
+      let lastSentJson = null;
 
       function payload() {
         const settings = settingsStore.getSnapshot();
@@ -1109,12 +1131,16 @@ window.__ModuleLoader__.load({
           return;
         }
         inFlight = true;
+        const body = JSON.stringify(payload());
         window
           .fetch(STATE_ROUTE, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(payload()),
+            body,
             keepalive: keepalive === true,
+          })
+          .then((response) => {
+            if (response?.ok) lastSentJson = body;
           })
           .catch(() => {})
           .finally(() => {
@@ -1150,7 +1176,9 @@ window.__ModuleLoader__.load({
           store.adoptState(remote);
           /* Live watchdog state: the Host lists each running turn's start time. */
           taskWatchStore.adopt(remote.activeTasks);
-          schedule();
+          /* A poll that changed nothing would otherwise rewrite the same file
+             every minute just because the page is open. */
+          if (JSON.stringify(payload()) !== lastSentJson) schedule();
         } catch (error) {
           /* Keep the localStorage copy when the Host route is unavailable. */
         }
