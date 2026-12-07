@@ -312,6 +312,23 @@ export function apply(ctx) {
           finish(405, undefined, { allow: 'GET, HEAD, POST' })
           return
         }
+        /* The route listens on loopback, so any page in the browser can reach
+           it. Browsers always send Origin on a cross-site POST; refuse a
+           mismatch with the Host we were asked on. */
+        const origin = request.headers?.origin
+        if (origin) {
+          let originHost = null
+          try {
+            originHost = new URL(origin).host
+          } catch {
+            originHost = null
+          }
+          if (originHost === null || originHost !== request.headers?.host) {
+            request.resume()
+            finish(403, { error: 'cross-origin request refused' })
+            return
+          }
+        }
         /* Reject an oversized body before buffering it. */
         const declaredLength = Number(request.headers?.['content-length'])
         if (Number.isFinite(declaredLength) && declaredLength > MAX_STATE_BYTES) {
