@@ -86,7 +86,9 @@ window.__ModuleLoader__.load({
     const PRE_INTERVAL_MAX_MINUTES = 180;
     const POST_REMINDER_MINUTES = 20;
     const TICK_MS = 5000;
-    const IDLE_MS = 30 * 60 * 1000;
+    /* Keep counting only while there was input in the last three minutes: an
+       open-but-abandoned window must not inflate the daily total. */
+    const IDLE_MS = 3 * 60 * 1000;
 
     const CSS = `
       .dhu-pill {
@@ -369,7 +371,7 @@ window.__ModuleLoader__.load({
       'settings.section': '健康使用',
       'settings.today': '今日已用 {duration}，数据只保存在本机。',
       'settings.timerTitle': '每日计时与休息提醒',
-      'settings.timerHint': '只在 DSH 窗口可见且聚焦时计时；达到上限后弹出休息提醒。',
+      'settings.timerHint': '只在 DSH 窗口可见、聚焦且 3 分钟内有操作时计时；超过 3 分钟不动自动暂停，达到上限后弹出休息提醒。',
       'settings.limitTitle': '每日上限',
       'settings.limitHint': '到达后提醒休息，可设 30–720 分钟（默认 2 小时）。',
       'settings.preIntervalTitle': '达到上限前的提醒间隔',
@@ -417,7 +419,7 @@ window.__ModuleLoader__.load({
       'settings.section': 'Healthy usage',
       'settings.today': 'Used {duration} today. Stored on this machine only.',
       'settings.timerTitle': 'Daily timer and rest reminders',
-      'settings.timerHint': 'Counts only while the DSH window is visible and focused. A rest reminder appears at the daily limit.',
+      'settings.timerHint': 'Counts only while the DSH window is visible, focused, and had input in the last 3 minutes; the timer pauses after that. A rest reminder appears at the daily limit.',
       'settings.limitTitle': 'Daily limit',
       'settings.limitHint': 'Reminds you to rest when reached. 30–720 minutes (2 hours by default).',
       'settings.preIntervalTitle': 'Reminder interval before the limit',
@@ -933,13 +935,17 @@ window.__ModuleLoader__.load({
 
       function tick() {
         const now = Date.now();
-        /* Count the slice since the previous sample, capped so a suspended or
-           throttled timer never charges the user for wall time it missed. */
-        const elapsedSec = Math.min(TICK_MS, Math.max(0, now - lastTickAt)) / 1000;
+        const active = settingsStore.getSnapshot().timerEnabled && isActive(now);
+        /* Charge at most up to the moment input went idle, so the slice that
+           crosses the idle threshold is only partially counted and coming back
+           after a break never backfills the idle gap. */
+        const activeUntil = Math.min(now, lastInputAt + IDLE_MS);
+        const elapsedSec = active
+          ? Math.min(TICK_MS, Math.max(0, activeUntil - lastTickAt)) / 1000
+          : 0;
         lastTickAt = now;
         const day = todayKey();
         const base = state.day === day ? state : freshState(day);
-        const active = settingsStore.getSnapshot().timerEnabled && isActive(now);
         const next = active ? { ...base, usedSec: base.usedSec + elapsedSec } : base;
         sync(next, active || next !== state);
       }

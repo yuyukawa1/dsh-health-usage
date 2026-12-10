@@ -242,6 +242,10 @@ function makeHarness(initialState, initialSettings, hostState) {
     return raw ? JSON.parse(raw) : null;
   }
 
+  function fire(type) {
+    for (const fn of listeners.get(type) ?? []) fn();
+  }
+
   function tick(times = 1) {
     for (let i = 0; i < times; i += 1) {
       clock.now += 5000;
@@ -265,6 +269,15 @@ function makeHarness(initialState, initialSettings, hostState) {
     styleTags,
   };
 }
+/* Advance `times` ticks while simulating steady input, so the 3-minute idle
+   cutoff does not pause the timer in scenarios that model a user who is typing. */
+function busy(h, times) {
+  for (let i = 0; i < times; i += 1) {
+    h.fire('focus');
+    h.tick();
+  }
+}
+
 function scenario(title, run) {
   console.log('\n# ' + title);
   run();
@@ -318,7 +331,7 @@ scenario('crossing the limit shows the reminder and hides after acknowledging', 
   check('acknowledge records the limit tier', h.read().ackedThroughSec === 10800, h.read());
   check('card hides after acknowledging', reminder() === null);
 
-  h.tick(240);
+  busy(h, 240);
   check('card returns at the next twenty-minute mark', reminder() !== null);
 
   const again = h.buttons(reminder())[1];
@@ -367,9 +380,9 @@ scenario('forty-five-minute nudges before the limit and twenty-minute nudges aft
 scenario('the pre-limit interval is configurable', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false }, { preIntervalMinutes: 10 });
   const reminder = h.component('shell.overlay', 'health-usage');
-  h.tick(60); // five minutes at 5 s per tick
+  busy(h, 60); // five minutes at 5 s per tick
   check('no reminder before ten minutes', reminder() === null);
-  h.tick(60); // ten minutes
+  busy(h, 60); // ten minutes
   check('reminder appears at ten minutes', reminder() !== null);
 });
 
