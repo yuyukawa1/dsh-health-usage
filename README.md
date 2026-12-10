@@ -1,7 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.10.5-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.10.8-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
