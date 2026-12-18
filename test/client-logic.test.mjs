@@ -175,11 +175,13 @@ function makeHarness(initialState, initialSettings, hostState) {
   if (loaded === null) throw new Error('client module did not call __ModuleLoader__.load');
 
   const registrations = new Map();
+  const dictionaries = new Map();
   const effects = [];
   const effectFns = [];
   const locale = {
     revisions: 0,
-    register() {
+    register(namespace, dicts) {
+      dictionaries.set(namespace, dicts);
       return () => {};
     },
     bind() {
@@ -260,6 +262,7 @@ function makeHarness(initialState, initialSettings, hostState) {
     document,
     storage,
     read,
+    fire,
     tick,
     component,
     buttons,
@@ -267,6 +270,7 @@ function makeHarness(initialState, initialSettings, hostState) {
     effects,
     effectFns,
     styleTags,
+    dictionaries,
   };
 }
 /* Advance `times` ticks while simulating steady input, so the 3-minute idle
@@ -434,6 +438,23 @@ scenario('settings switch the timer and change the two intervals', () => {
     .props.onBlur({ target: { value: '30' } });
   check('a thirty-minute limit brings the reminder up', reminder() !== null);
   check('the pill turns amber at the new limit', pill().props.className.includes('dhu-pill--warn'), pill().props.className);
+});
+
+scenario('English settings copy matches the actual defaults', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
+  const settings = h.component('settings.section', 'health-usage')();
+  const numbers = inputsOf(settings).filter((field) => field.props.type === 'number');
+  const en = h.dictionaries.get('health-usage').en;
+  check(
+    'the reminder hint names the default reminder time',
+    en['settings.taskWarnHint'].includes('(' + numbers[3].props.value + ' by default)'),
+    en['settings.taskWarnHint'],
+  );
+  check(
+    'the stop hint names the default stop time',
+    en['settings.taskStopHint'].includes('(' + numbers[4].props.value + ' by default)'),
+    en['settings.taskStopHint'],
+  );
 });
 
 scenario('the usage ring follows a green / amber / red scale', () => {

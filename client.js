@@ -439,7 +439,7 @@ window.__ModuleLoader__.load({
       'settings.taskWarnHint': 'Reminds once one turn runs longer than this. 5–180 minutes (30 by default).',
       'settings.taskStopTitle': 'Stop after',
       'settings.taskStopHint':
-        'Stops the turn automatically once it runs this long. 10–240 minutes (45 by default), always at least 5 minutes after the reminder.',
+        'Stops the turn automatically once it runs this long. 10–240 minutes (60 by default), always at least 5 minutes after the reminder.',
       'token.title': 'This session is using a lot of tokens',
       'token.body':
         'This session has used {total} tokens, and each further {step} brings another nudge. Longer sessions mean heavier context and higher cost; consider starting a new session or trimming the context first.',
