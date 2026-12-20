@@ -36,6 +36,8 @@ const TASK_WATCH_TICK_MS = 15 * 1000
 const MAX_TRACKED_TURNS = 200
 const MAX_USAGE_SECONDS = 24 * 60 * 60
 const MAX_STATE_BYTES = 8 * 1024
+/* Per-day history behind the 7-day hover chart; keep a month and stay small. */
+const HISTORY_KEEP_DAYS = 30
 /* The route is a local desktop UI detail; only a loopback Host may reach it.
    A DNS-rebinding page resolves to 127.0.0.1 but sends its own Host header. */
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
@@ -127,6 +129,45 @@ function isCalendarDay(value) {
   )
 }
 
+function shiftDayKey(day, delta) {
+  const [year, month, date] = day.split('-').map(Number)
+  const shifted = new Date(Date.UTC(year, month - 1, date + delta))
+  return (
+    shifted.getUTCFullYear() +
+    '-' +
+    String(shifted.getUTCMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(shifted.getUTCDate()).padStart(2, '0')
+  )
+}
+
+/* Only past days belong here: today's live counter stays in usedSec. */
+function sanitizeHistory(raw, currentDay) {
+  const history = {}
+  if (!raw || typeof raw !== 'object') return history
+  const cutoff = shiftDayKey(currentDay, -HISTORY_KEEP_DAYS)
+  for (const key of Object.keys(raw)) {
+    if (!isCalendarDay(key) || key >= currentDay || key < cutoff) continue
+    const seconds = clampInteger(raw[key], 0, MAX_USAGE_SECONDS)
+    if (seconds === null || seconds <= 0) continue
+    history[key] = seconds
+  }
+  return history
+}
+
+function mergeHistory(a, b) {
+  const history = {}
+  for (const source of [a, b]) {
+    if (!source || typeof source !== 'object') continue
+    for (const key of Object.keys(source)) {
+      const seconds = clampInteger(source[key], 0, MAX_USAGE_SECONDS)
+      if (seconds === null || seconds <= 0) continue
+      history[key] = Math.max(history[key] ?? 0, seconds)
+    }
+  }
+  return history
+}
+
 export function normalizeUsageState(payload) {
   if (!payload || typeof payload !== 'object') return null
   const day = isCalendarDay(payload.day) ? payload.day : null
@@ -167,6 +208,8 @@ export function normalizeUsageState(payload) {
     /* Set by the client only when the user changes a setting. Periodic state
        flushes leave it out, so a tab cannot revert a deliberate change. */
     settingsChangedAt: clampInteger(payload.settingsChangedAt, 0, 4102444800000) ?? 0,
+    /* Past days behind the hover chart; a legacy file without it starts empty. */
+    history: sanitizeHistory(payload.history, day),
     updatedAt: Date.now(),
   }
 }
@@ -187,7 +230,11 @@ export function mergeUsageState(existing, incoming) {
     const older = newer === incoming ? existing : incoming
     const newerStamp = Number(newer.settingsChangedAt) || 0
     const olderStamp = Number(older.settingsChangedAt) || 0
-    const merged = { ...newer, updatedAt: Date.now() }
+    /* The day that just ended is archived here too, so a crash before the page
+       rolls over does not lose yesterday's total. */
+    const history = mergeHistory(newer.history, older.history)
+    if (older.usedSec > 0) history[older.day] = Math.max(history[older.day] ?? 0, older.usedSec)
+    const merged = { ...newer, history: sanitizeHistory(history, newer.day), updatedAt: Date.now() }
     if (olderStamp > newerStamp && older.settings) {
       merged.settings = older.settings
       merged.settingsChangedAt = olderStamp
@@ -205,6 +252,7 @@ export function mergeUsageState(existing, incoming) {
     dismissed: existing.dismissed === true || incoming.dismissed === true,
     settings: takeIncoming ? incoming.settings : existing.settings ?? incoming.settings,
     settingsChangedAt: Math.max(existingStamp, incomingStamp),
+    history: sanitizeHistory(mergeHistory(existing.history, incoming.history), incoming.day),
     updatedAt: Date.now(),
   }
 }

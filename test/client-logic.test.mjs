@@ -37,6 +37,12 @@ function todayKey(date = new Date()) {
   return date.getFullYear() + '-' + month + '-' + day;
 }
 
+function shiftKey(day, delta) {
+  const [year, month, date] = day.split('-').map(Number);
+  const shifted = new Date(year, month - 1, date + delta);
+  return todayKey(shifted);
+}
+
 /* Epoch milliseconds for a Beijing wall-clock time. */
 function bj(year, month, day, hour, minute = 0) {
   return Date.UTC(year, month - 1, day, hour, minute) - 8 * 3600 * 1000;
@@ -317,6 +323,106 @@ scenario('daily rollover resets the counter', () => {
   check('old day resets to 0', h.read().usedSec === 0 && h.read().day === todayKey(), h.read());
   h.tick();
   check('counting resumes on the new day', h.read().usedSec === 5, h.read());
+});
+
+scenario('a day rollover archives the ended day into history', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 5000, dismissed: false });
+  h.tick();
+  const oldDay = todayKey(new Date(h.clock.now));
+  h.clock.now += 24 * 3600 * 1000;
+  h.tick();
+  const next = h.read();
+  check('the new day starts at zero', next.usedSec === 0 && next.day === todayKey(new Date(h.clock.now)), next);
+  check('the old day total is kept for the chart', next.history?.[oldDay] === 5005, next.history);
+});
+
+scenario('an old cached state moves its total into history on load', () => {
+  const oldDay = shiftKey(todayKey(), -1);
+  const h = makeHarness({ day: oldDay, usedSec: 4200, dismissed: false });
+  h.tick();
+  const stored = h.read();
+  check('load archived yesterday', stored.history?.[oldDay] === 4200, stored);
+  const h2 = makeHarness({ day: todayKey(), usedSec: 0, history: { [oldDay]: 3600 } });
+  const pill = h2.component('conversation.session.header.utilities', 'health-usage');
+  const tip = h2.component('shell.overlay', 'health-usage-history-tip');
+  const rect = { left: 400, top: 10, width: 100, height: 24, bottom: 34, right: 500 };
+  pill().props.onMouseEnter({ currentTarget: { getBoundingClientRect: () => rect } });
+  check('history survives a reload for the tooltip', tip() !== null);
+});
+
+scenario('hovering the pill shows a seven-day bar chart', () => {
+  const today = todayKey();
+  const yesterday = shiftKey(today, -1);
+  const twoDaysAgo = shiftKey(today, -2);
+  const h = makeHarness({
+    day: today,
+    usedSec: 3600,
+    dismissed: false,
+    history: { [yesterday]: 5400, [twoDaysAgo]: 1800 },
+  });
+  const pill = h.component('conversation.session.header.utilities', 'health-usage');
+  const tip = h.component('shell.overlay', 'health-usage-history-tip');
+  check('the tooltip is hidden before hover', tip() === null);
+
+  const rect = { left: 400, top: 10, width: 100, height: 24, bottom: 34, right: 500 };
+  pill().props.onMouseEnter({ currentTarget: { getBoundingClientRect: () => rect } });
+  const outer = tip();
+  const panel = outer && typeof outer.type === 'function' ? outer.type(outer.props) : outer;
+  check('hovering the pill shows the panel', panel !== null && panel.props.className === 'dhu-tip', panel);
+  check('the panel exposes a tooltip role', panel.props.role === 'tooltip');
+
+  const columns = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'div' && String(node.props.className).startsWith('dhu-bar-col')) columns.push(node);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(panel);
+  check('the chart has seven day columns', columns.length === 7, columns.length);
+  const allTexts = h.texts(panel).join('|');
+  check('the chart labels history values', allTexts.includes('1h30m') && allTexts.includes('1h'), allTexts);
+  check('the last column is labelled today', allTexts.includes('tip.today') || allTexts.includes('今天'), allTexts);
+  check('the header shows the seven-day total', allTexts.includes('tip.total'), allTexts);
+
+  pill().props.onMouseLeave();
+  check('leaving the pill hides the tooltip', tip() === null);
+});
+
+scenario('each bar uses the ring traffic-light scale against the daily limit', () => {
+  const today = todayKey();
+  const h = makeHarness({
+    day: today,
+    usedSec: 6500,
+    dismissed: false,
+    history: {
+      [shiftKey(today, -1)]: 9000,
+      [shiftKey(today, -2)]: 3000,
+      [shiftKey(today, -3)]: 0,
+    },
+  });
+  const pill = h.component('conversation.session.header.utilities', 'health-usage');
+  const tip = h.component('shell.overlay', 'health-usage-history-tip');
+  const rect = { left: 400, top: 10, width: 100, height: 24, bottom: 34, right: 500 };
+  pill().props.onMouseEnter({ currentTarget: { getBoundingClientRect: () => rect } });
+  const outer = tip();
+  const panel = outer && typeof outer.type === 'function' ? outer.type(outer.props) : outer;
+  const byKey = {};
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'div' && String(node.props.className).includes('dhu-bar-col--')) {
+      byKey[node.props.key] = String(node.props.className);
+    }
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(panel);
+  const classNameToday = byKey[today] ?? '';
+  const classNameOver = byKey[shiftKey(today, -1)] ?? '';
+  const classNameOk = byKey[shiftKey(today, -2)] ?? '';
+  const classNameEmpty = byKey[shiftKey(today, -3)] ?? '';
+  check('today at ~90% is amber', classNameToday.includes('dhu-bar-col--warn') && classNameToday.includes('dhu-bar-col--today'), classNameToday);
+  check('125% is red', classNameOver.includes('dhu-bar-col--over'), classNameOver);
+  check('below 80% is green', classNameOk.includes('dhu-bar-col--ok'), classNameOk);
+  check('zero usage stays neutral', classNameEmpty.includes('dhu-bar-col--empty'), classNameEmpty);
 });
 
 scenario('crossing the limit shows the reminder and hides after acknowledging', () => {

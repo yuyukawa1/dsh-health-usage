@@ -255,6 +255,54 @@ check(
 );
 check('merge without an existing state takes the incoming one', mergeUsageState(null, later) === later);
 
+const historyState = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 100,
+  history: {
+    '2026-11-15': 3600,
+    '2026-11-14': 1800,
+    '2026-11-16': 999,
+    '2026-11-17': 10,
+    '2026-02-30': 5,
+    bad: 10,
+    '2026-11-13': -5,
+  },
+});
+check(
+  'history keeps only valid past days',
+  Object.keys(historyState.history).length === 2 &&
+    historyState.history['2026-11-15'] === 3600 &&
+    historyState.history['2026-11-14'] === 1800,
+  historyState.history,
+);
+const mergedHistory = mergeUsageState(
+  historyState,
+  normalizeUsageState({
+    day: '2026-11-16',
+    usedSec: 50,
+    history: { '2026-11-15': 4000, '2026-11-12': 600 },
+  }),
+);
+check(
+  'merge unions per-day history and keeps the larger value',
+  mergedHistory.history['2026-11-15'] === 4000 &&
+    mergedHistory.history['2026-11-14'] === 1800 &&
+    mergedHistory.history['2026-11-12'] === 600,
+  mergedHistory.history,
+);
+const rolledHistory = mergeUsageState(
+  historyState,
+  normalizeUsageState({ day: '2026-11-17', usedSec: 10, history: { '2026-11-15': 5000 } }),
+);
+check(
+  'a day rollover archives the ended day',
+  rolledHistory.day === '2026-11-17' &&
+    rolledHistory.history['2026-11-16'] === 100 &&
+    rolledHistory.history['2026-11-15'] === 5000 &&
+    rolledHistory.history['2026-11-14'] === 1800,
+  rolledHistory.history,
+);
+
 /* A tab left open across midnight keeps reporting yesterday. Its late flush
    must not overwrite the newer day with the stale counter. */
 const newerDay = normalizeUsageState({ day: '2026-11-17', usedSec: 100 });
@@ -262,7 +310,8 @@ const staleDay = normalizeUsageState({ day: '2026-11-16', usedSec: 9000, dismiss
 check(
   'merge keeps the newer day when a stale tab flushes yesterday',
   mergeUsageState(newerDay, staleDay).day === '2026-11-17' &&
-    mergeUsageState(newerDay, staleDay).usedSec === 100,
+    mergeUsageState(newerDay, staleDay).usedSec === 100 &&
+    mergeUsageState(newerDay, staleDay).history['2026-11-16'] === 9000,
   mergeUsageState(newerDay, staleDay),
 );
 check(

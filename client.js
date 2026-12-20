@@ -89,6 +89,10 @@ window.__ModuleLoader__.load({
     /* Keep counting only while there was input in the last three minutes: an
        open-but-abandoned window must not inflate the daily total. */
     const IDLE_MS = 3 * 60 * 1000;
+    /* The hover chart shows a week; the stored history keeps a month so the
+       Host file stays small while older days remain available. */
+    const HISTORY_CHART_DAYS = 7;
+    const HISTORY_KEEP_DAYS = 30;
 
     const CSS = `
       .dhu-pill {
@@ -111,32 +115,41 @@ window.__ModuleLoader__.load({
          limit, red once the limit is reached. The three hues are the classic
          red / amber / green set rather than theme tokens so they read the same
          in every DSH theme. */
-      .dhu-pill {
+      .dhu-pill,
+      .dhu-bar-col {
         --dhu-tone: #4caf50;
       }
-      .dhu-pill--warn {
+      .dhu-pill--warn,
+      .dhu-bar-col--warn {
         --dhu-tone: #ffc107;
       }
-      .dhu-pill--over {
+      .dhu-pill--over,
+      .dhu-bar-col--over {
         --dhu-tone: #f44336;
       }
-      :root[data-theme='dark'] .dhu-pill {
+      :root[data-theme='dark'] .dhu-pill,
+      :root[data-theme='dark'] .dhu-bar-col {
         --dhu-tone: #81c784;
       }
-      :root[data-theme='dark'] .dhu-pill--warn {
+      :root[data-theme='dark'] .dhu-pill--warn,
+      :root[data-theme='dark'] .dhu-bar-col--warn {
         --dhu-tone: #ffd54f;
       }
-      :root[data-theme='dark'] .dhu-pill--over {
+      :root[data-theme='dark'] .dhu-pill--over,
+      :root[data-theme='dark'] .dhu-bar-col--over {
         --dhu-tone: #ef5350;
       }
       @media (prefers-color-scheme: dark) {
-        :root:not([data-theme]) .dhu-pill {
+        :root:not([data-theme]) .dhu-pill,
+        :root:not([data-theme]) .dhu-bar-col {
           --dhu-tone: #81c784;
         }
-        :root:not([data-theme]) .dhu-pill--warn {
+        :root:not([data-theme]) .dhu-pill--warn,
+        :root:not([data-theme]) .dhu-bar-col--warn {
           --dhu-tone: #ffd54f;
         }
-        :root:not([data-theme]) .dhu-pill--over {
+        :root:not([data-theme]) .dhu-pill--over,
+        :root:not([data-theme]) .dhu-bar-col--over {
           --dhu-tone: #ef5350;
         }
       }
@@ -144,6 +157,127 @@ window.__ModuleLoader__.load({
         display: block;
         flex: none;
         color: var(--dhu-tone);
+      }
+      .dhu-pill:hover {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+      }
+      .dhu-pill:focus-visible {
+        outline: 2px solid var(--dsw-alias-brand-primary);
+        outline-offset: 2px;
+      }
+      .dhu-tip {
+        position: fixed;
+        box-sizing: border-box;
+        padding: 12px 14px 10px;
+        border-radius: 14px;
+        border: 1px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-layer-1);
+        color: var(--dsw-alias-label-primary);
+        font-size: 12px;
+        line-height: 1.4;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+        user-select: none;
+        box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.06);
+        animation: dhu-tip-in 0.14s ease-out;
+      }
+      @keyframes dhu-tip-in {
+        from { opacity: 0; transform: translateY(-3px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .dhu-tip-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .dhu-tip-title {
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .dhu-tip-total {
+        color: var(--dsw-alias-label-secondary);
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .dhu-tip-chart {
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+        margin-top: 9px;
+      }
+      .dhu-bar-col {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .dhu-bar-value {
+        height: 13px;
+        font-size: 9.5px;
+        line-height: 13px;
+        color: var(--dsw-alias-label-caption);
+        white-space: nowrap;
+      }
+      .dhu-bar-track {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        width: 100%;
+        height: 92px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+      }
+      .dhu-bar {
+        width: 100%;
+        max-width: 22px;
+        border-radius: 5px 5px 2px 2px;
+        background: color-mix(in srgb, var(--dhu-tone) 72%, transparent);
+        transition: height 0.25s ease;
+      }
+      .dhu-bar-col--empty .dhu-bar {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);
+      }
+      .dhu-bar-col--today .dhu-bar {
+        background: linear-gradient(
+          180deg,
+          var(--dhu-tone),
+          color-mix(in srgb, var(--dhu-tone) 58%, transparent)
+        );
+      }
+      .dhu-bar-col--today .dhu-bar-value {
+        color: var(--dhu-tone);
+        font-weight: 600;
+      }
+      .dhu-bar-day {
+        margin-top: 6px;
+        font-size: 10.5px;
+        line-height: 14px;
+        color: var(--dsw-alias-label-secondary);
+        white-space: nowrap;
+      }
+      .dhu-bar-col--today .dhu-bar-day {
+        color: var(--dhu-tone);
+        font-weight: 600;
+      }
+      .dhu-bar-date {
+        font-size: 9px;
+        line-height: 12px;
+        color: var(--dsw-alias-label-caption);
+        white-space: nowrap;
+      }
+      .dhu-tip-foot {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px solid var(--dsw-alias-border-l1);
+        color: var(--dsw-alias-label-caption);
+        font-size: 10.5px;
+        line-height: 1.4;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dhu-tip { animation: none; }
+        .dhu-bar { transition: none; }
       }
       .dhu-card {
         position: fixed;
@@ -400,6 +534,17 @@ window.__ModuleLoader__.load({
       'task.body':
         '这一轮已持续 {elapsed}，到 {stop} 会自动停止（还剩 {remain}）。如果快完成了可以等一等，否则现在叫停更省事。',
       'task.ack': '知道了',
+      'tip.title': '最近 7 天使用时长',
+      'tip.total': '合计 {duration}',
+      'tip.today': '今天',
+      'tip.note': '只统计 DSH 前台活跃时长 · 数据仅存本机',
+      'weekday.0': '日',
+      'weekday.1': '一',
+      'weekday.2': '二',
+      'weekday.3': '三',
+      'weekday.4': '四',
+      'weekday.5': '五',
+      'weekday.6': '六',
       'duration.hm': '{hours} 小时 {minutes} 分钟',
       'duration.h': '{hours} 小时',
       'duration.m': '{minutes} 分钟',
@@ -449,6 +594,17 @@ window.__ModuleLoader__.load({
       'task.body':
         'This turn has run for {elapsed}; it stops automatically at {stop} ({remain} left). If it is nearly done, wait it out; otherwise stop it now.',
       'task.ack': 'Got it',
+      'tip.title': 'Usage · last 7 days',
+      'tip.total': 'Total {duration}',
+      'tip.today': 'Today',
+      'tip.note': 'DSH foreground time only · stored on this machine',
+      'weekday.0': 'Sun',
+      'weekday.1': 'Mon',
+      'weekday.2': 'Tue',
+      'weekday.3': 'Wed',
+      'weekday.4': 'Thu',
+      'weekday.5': 'Fri',
+      'weekday.6': 'Sat',
       'duration.hm': '{hours}h {minutes}m',
       'duration.h': '{hours}h',
       'duration.m': '{minutes}m',
@@ -461,12 +617,84 @@ window.__ModuleLoader__.load({
       return now.getFullYear() + '-' + month + '-' + day;
     }
 
-    function freshState(day) {
-      return { day, usedSec: 0, dismissed: false, ackedThroughSec: 0 };
+    function isCalendarDay(value) {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const [year, month, day] = value.split('-').map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      return (
+        date.getUTCFullYear() === year &&
+        date.getUTCMonth() === month - 1 &&
+        date.getUTCDate() === day
+      );
+    }
+
+    function shiftDayKey(day, delta) {
+      const [year, month, date] = day.split('-').map(Number);
+      const shifted = new Date(Date.UTC(year, month - 1, date + delta));
+      return (
+        shifted.getUTCFullYear() +
+        '-' +
+        String(shifted.getUTCMonth() + 1).padStart(2, '0') +
+        '-' +
+        String(shifted.getUTCDate()).padStart(2, '0')
+      );
+    }
+
+    /* Only past days belong in history: today's live counter lives in usedSec. */
+    function cleanHistory(raw, today) {
+      const out = {};
+      if (!raw || typeof raw !== 'object') return out;
+      const cutoff = shiftDayKey(today, -HISTORY_KEEP_DAYS);
+      for (const key of Object.keys(raw)) {
+        if (!isCalendarDay(key) || key >= today || key < cutoff) continue;
+        const seconds = Number(raw[key]);
+        if (!Number.isFinite(seconds) || seconds <= 0) continue;
+        out[key] = Math.min(Math.round(seconds), 24 * 3600);
+      }
+      return out;
+    }
+
+    function mergeHistory(a, b) {
+      const out = {};
+      for (const source of [a, b]) {
+        if (!source || typeof source !== 'object') continue;
+        for (const key of Object.keys(source)) {
+          const seconds = Number(source[key]);
+          if (!Number.isFinite(seconds) || seconds <= 0) continue;
+          out[key] = Math.max(out[key] ?? 0, Math.round(seconds));
+        }
+      }
+      return out;
+    }
+
+    function archiveHistory(history, day, usedSec) {
+      const seconds = Number(usedSec);
+      if (!isCalendarDay(day) || !Number.isFinite(seconds) || seconds <= 0) {
+        return history || {};
+      }
+      const out = { ...(history || {}) };
+      out[day] = Math.max(out[day] ?? 0, Math.round(seconds));
+      return out;
+    }
+
+    function sameHistory(a, b) {
+      const left = a || {};
+      const right = b || {};
+      const keys = Object.keys(left);
+      if (keys.length !== Object.keys(right).length) return false;
+      for (const key of keys) {
+        if (left[key] !== right[key]) return false;
+      }
+      return true;
+    }
+
+    function freshState(day, history = {}) {
+      return { day, usedSec: 0, dismissed: false, ackedThroughSec: 0, history };
     }
 
     function readState() {
-      const fallback = freshState(todayKey());
+      const today = todayKey();
+      const fallback = freshState(today);
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (!raw) return fallback;
@@ -474,14 +702,23 @@ window.__ModuleLoader__.load({
         if (!parsed || typeof parsed !== 'object') return fallback;
         const usedSec = Number(parsed.usedSec);
         const ackedThroughSec = Number(parsed.ackedThroughSec);
+        const day = isCalendarDay(parsed.day) ? parsed.day : today;
+        const safeUsed = Number.isFinite(usedSec) && usedSec > 0 ? Math.min(usedSec, 24 * 3600) : 0;
+        /* The day rolled over while the page was closed: move the old total
+           into the history before the fresh day starts at zero. */
+        if (day !== today) {
+          const history = cleanHistory(archiveHistory(parsed.history, day, safeUsed), today);
+          return freshState(today, history);
+        }
         return {
-          day: typeof parsed.day === 'string' ? parsed.day : fallback.day,
-          usedSec: Number.isFinite(usedSec) && usedSec > 0 ? Math.min(usedSec, 24 * 3600) : 0,
+          day,
+          usedSec: safeUsed,
           dismissed: parsed.dismissed === true,
           ackedThroughSec:
             Number.isFinite(ackedThroughSec) && ackedThroughSec > 0
               ? Math.min(ackedThroughSec, 24 * 3600)
               : 0,
+          history: cleanHistory(parsed.history, today),
         };
       } catch (error) {
         return fallback;
@@ -889,6 +1126,7 @@ window.__ModuleLoader__.load({
         const thresholdSec = reminderThresholdSec(current.usedSec, limitSec, settings.preIntervalMinutes);
         return {
           usedSec: current.usedSec,
+          history: current.history,
           limitSec,
           limitMinutes,
           reminderThresholdSec: thresholdSec,
@@ -915,6 +1153,7 @@ window.__ModuleLoader__.load({
         const computed = snapshotOf(state);
         if (
           computed.usedSec === snapshot.usedSec &&
+          computed.history === snapshot.history &&
           computed.limitSec === snapshot.limitSec &&
           computed.limitMinutes === snapshot.limitMinutes &&
           computed.reminderThresholdSec === snapshot.reminderThresholdSec &&
@@ -933,6 +1172,16 @@ window.__ModuleLoader__.load({
         return now - lastInputAt <= IDLE_MS;
       }
 
+      /* The live state for `day`, rolling yesterday's counter into the history
+         first so the chart never loses a day at midnight. */
+      function baseForDay(day) {
+        if (state.day === day) return state;
+        return freshState(
+          day,
+          cleanHistory(archiveHistory(state.history, state.day, state.usedSec), day),
+        );
+      }
+
       function tick() {
         const now = Date.now();
         const active = settingsStore.getSnapshot().timerEnabled && isActive(now);
@@ -945,14 +1194,14 @@ window.__ModuleLoader__.load({
           : 0;
         lastTickAt = now;
         const day = todayKey();
-        const base = state.day === day ? state : freshState(day);
+        const base = baseForDay(day);
         const next = active ? { ...base, usedSec: base.usedSec + elapsedSec } : base;
         sync(next, active || next !== state);
       }
 
       function acknowledge() {
         const day = todayKey();
-        const base = state.day === day ? state : freshState(day);
+        const base = baseForDay(day);
         const activeSettings = settingsStore.getSnapshot();
         const limitSec = activeSettings.limitMinutes * 60;
         const thresholdSec = reminderThresholdSec(
@@ -973,7 +1222,7 @@ window.__ModuleLoader__.load({
 
       function dismissToday() {
         const day = todayKey();
-        const base = state.day === day ? state : freshState(day);
+        const base = baseForDay(day);
         sync({ ...base, dismissed: true }, true);
       }
 
@@ -1028,6 +1277,7 @@ window.__ModuleLoader__.load({
           usedSec: state.usedSec,
           ackedThroughSec: state.ackedThroughSec,
           dismissed: state.dismissed,
+          history: state.history,
         };
       }
 
@@ -1036,7 +1286,26 @@ window.__ModuleLoader__.load({
          later total written by another port. */
       function adoptState(remote) {
         if (!remote || typeof remote !== 'object') return;
-        if (remote.day !== todayKey()) return;
+        const today = todayKey();
+        const base = baseForDay(today);
+        const localHistory = base.history;
+        let remoteHistory = cleanHistory(remote.history, today);
+        if (isCalendarDay(remote.day) && remote.day < today) {
+          remoteHistory = cleanHistory(
+            archiveHistory(remoteHistory, remote.day, Number(remote.usedSec)),
+            today,
+          );
+        }
+        const history = cleanHistory(mergeHistory(localHistory, remoteHistory), today);
+
+        if (remote.day !== today) {
+          /* Only the history travels across days; the live counter came from
+             this page (or another tab already on the new day). */
+          if (base === state && sameHistory(history, base.history)) return;
+          sync({ ...base, history }, true);
+          return;
+        }
+
         const usedSec = Number(remote.usedSec);
         const used = Number.isFinite(usedSec) ? Math.min(Math.max(0, usedSec), 24 * 3600) : 0;
         const acked = Number(remote.ackedThroughSec);
@@ -1046,16 +1315,18 @@ window.__ModuleLoader__.load({
         /* Acknowledge/dismiss from another tab or port must sync even when it
            did not add seconds; counters stay monotonic and never un-dismiss. */
         const advances =
-          used > state.usedSec ||
-          ackedThroughSec > state.ackedThroughSec ||
-          (dismissed && !state.dismissed);
+          used > base.usedSec ||
+          ackedThroughSec > base.ackedThroughSec ||
+          (dismissed && !base.dismissed) ||
+          !sameHistory(history, base.history);
         if (!advances) return;
         sync(
           {
-            ...state,
-            usedSec: Math.max(state.usedSec, used),
-            ackedThroughSec: Math.max(state.ackedThroughSec, ackedThroughSec),
-            dismissed: state.dismissed || dismissed,
+            ...base,
+            usedSec: Math.max(base.usedSec, used),
+            ackedThroughSec: Math.max(base.ackedThroughSec, ackedThroughSec),
+            dismissed: base.dismissed || dismissed,
+            history,
           },
           true,
         );
@@ -1092,6 +1363,47 @@ window.__ModuleLoader__.load({
         () => locale.subscribe(() => setRevision(locale.getLocale().revision)),
         [locale],
       );
+    }
+
+    /* One rect, shared by the header pill and the root-level tooltip: the header
+       clips its own overflow, so the visible panel must live in shell.overlay. */
+    function createTipStore() {
+      let rect = null;
+      const listeners = new Set();
+
+      function publish(next) {
+        rect = next;
+        for (const listener of Array.from(listeners)) listener();
+      }
+
+      return {
+        getSnapshot: () => rect,
+        show(target) {
+          if (target && typeof target.getBoundingClientRect === 'function') {
+            publish(target.getBoundingClientRect());
+          }
+        },
+        hide() {
+          if (rect !== null) publish(null);
+        },
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      };
+    }
+
+    /* Compact bar label: 25m / 2h / 2h15m / <1m. */
+    function formatBarValue(seconds) {
+      const totalMinutes = Math.floor(seconds / 60);
+      if (totalMinutes < 1) return '<1m';
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      if (hours === 0) return minutes + 'm';
+      if (minutes === 0) return hours + 'h';
+      return hours + 'h' + minutes + 'm';
     }
 
     /* Mirror today's counter and the settings into the Host's profile file so a
@@ -1237,6 +1549,7 @@ window.__ModuleLoader__.load({
         const store = createStore(settingsStore);
         const tokenAlertStore = createTokenAlertStore();
         const taskWatchStore = createTaskWatchStore();
+        const tipStore = createTipStore();
         const hostSync = createHostSync(store, settingsStore, taskWatchStore);
 
         ctx.effect(
@@ -1268,6 +1581,7 @@ window.__ModuleLoader__.load({
           const settings = useStoreSnapshot(settingsStore);
           useLocaleRevision(locale);
           const t = locale.bind(NS);
+          React.useEffect(() => () => tipStore.hide(), []);
           if (!settings.timerEnabled) return null;
 
           const usedMinutes = Math.floor(snapshot.usedSec / 60);
@@ -1290,7 +1604,16 @@ window.__ModuleLoader__.load({
 
           return h(
             'div',
-            { className: 'dhu-pill dhu-pill--' + tone, title, 'aria-label': title },
+            {
+              className: 'dhu-pill dhu-pill--' + tone,
+              tabIndex: 0,
+              'aria-label': title,
+              'aria-describedby': 'dhu-history-tip',
+              onMouseEnter: (event) => tipStore.show(event.currentTarget),
+              onMouseLeave: () => tipStore.hide(),
+              onFocus: (event) => tipStore.show(event.currentTarget),
+              onBlur: () => tipStore.hide(),
+            },
             h(
               'svg',
               {
@@ -1322,6 +1645,114 @@ window.__ModuleLoader__.load({
               }),
             ),
             h('span', null, label),
+          );
+        }
+
+        function UsageHistoryTip() {
+          const settings = useStoreSnapshot(settingsStore);
+          const rect = useStoreSnapshot(tipStore);
+          if (!settings.timerEnabled) return null;
+          return rect ? h(UsageHistoryTipPanel, { rect }) : null;
+        }
+
+        function UsageHistoryTipPanel({ rect }) {
+          const snapshot = useStoreSnapshot(store);
+          useLocaleRevision(locale);
+          const t = locale.bind(NS);
+          const today = todayKey();
+          const days = [];
+          let totalSec = 0;
+          let maxSec = 0;
+          for (let offset = HISTORY_CHART_DAYS - 1; offset >= 0; offset -= 1) {
+            const key = shiftDayKey(today, -offset);
+            const rawSec = key === today ? snapshot.usedSec : Number(snapshot.history?.[key]);
+            const sec = Number.isFinite(rawSec) ? Math.min(Math.max(0, rawSec), 24 * 3600) : 0;
+            days.push({ key, sec, isToday: key === today });
+            totalSec += sec;
+            if (sec > maxSec) maxSec = sec;
+          }
+          const scaleMax = Math.max(maxSec, 60);
+          const limitSec =
+            snapshot.limitSec > 0 ? snapshot.limitSec : settings.limitMinutes * 60;
+          const width = 328;
+          const heightGuess = 228;
+          const margin = 12;
+          const viewportWidth =
+            typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
+              ? window.innerWidth
+              : width + margin * 2;
+          const viewportHeight =
+            typeof window !== 'undefined' && Number.isFinite(window.innerHeight)
+              ? window.innerHeight
+              : 800;
+          const left = Math.max(
+            margin,
+            Math.min(rect.left + rect.width / 2 - width / 2, viewportWidth - width - margin),
+          );
+          const below = rect.bottom + 10;
+          const above = rect.top - heightGuess - 10;
+          const top = below + heightGuess <= viewportHeight - margin ? below : Math.max(margin, above);
+
+          return h(
+            'div',
+            {
+              className: 'dhu-tip',
+              id: 'dhu-history-tip',
+              role: 'tooltip',
+              style: { left: left + 'px', top: top + 'px', width: width + 'px' },
+            },
+            h(
+              'div',
+              { className: 'dhu-tip-head' },
+              h('span', { className: 'dhu-tip-title' }, t('tip.title')),
+              h(
+                'span',
+                { className: 'dhu-tip-total' },
+                t('tip.total', { duration: formatMinutes(Math.floor(totalSec / 60), t) }),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dhu-tip-chart', role: 'img', 'aria-label': t('tip.title') },
+              ...days.map((day) => {
+                const [year, month, date] = day.key.split('-').map(Number);
+                const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay();
+                const barHeight =
+                  day.sec > 0 ? Math.max(4, Math.round((day.sec / scaleMax) * 92)) : 2;
+                /* Same traffic-light scale as the header ring: green below
+                   80% of the daily limit, amber through 120%, red past it. */
+                const dayRatio = limitSec > 0 ? day.sec / limitSec : 0;
+                const tone =
+                  day.sec <= 0 ? 'empty' : dayRatio > 1.2 ? 'over' : dayRatio >= 0.8 ? 'warn' : 'ok';
+                return h(
+                  'div',
+                  {
+                    key: day.key,
+                    className:
+                      'dhu-bar-col dhu-bar-col--' +
+                      tone +
+                      (day.isToday ? ' dhu-bar-col--today' : ''),
+                  },
+                  h(
+                    'div',
+                    { className: 'dhu-bar-value' },
+                    day.sec > 0 ? formatBarValue(day.sec) : '',
+                  ),
+                  h(
+                    'div',
+                    { className: 'dhu-bar-track' },
+                    h('div', { className: 'dhu-bar', style: { height: barHeight + 'px' } }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dhu-bar-day' },
+                    day.isToday ? t('tip.today') : t('weekday.' + weekday),
+                  ),
+                  h('div', { className: 'dhu-bar-date' }, month + '/' + date),
+                );
+              }),
+            ),
+            h('div', { className: 'dhu-tip-foot' }, t('tip.note')),
           );
         }
 
@@ -1920,6 +2351,12 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'shell.overlay', id: 'health-usage', order: 60 },
             RestReminder,
+          ),
+        );
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register(
+            { name: 'shell.overlay', id: 'health-usage-history-tip', order: 61 },
+            UsageHistoryTip,
           ),
         );
       },

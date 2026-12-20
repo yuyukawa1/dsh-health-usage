@@ -1,7 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.10.9-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.1-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
@@ -28,6 +28,7 @@
 - **前台计时**：仅当 DSH 窗口可见、获得焦点，且最近 3 分钟内有交互（点击、移动、滚动、键盘输入等）时累计时长；切换到其他窗口、最小化，或超过 3 分钟没有任何输入时自动暂停，回来后再从当下继续计，不补计离开的那段。
 - **每日累计**：按本机本地日期计数，每天 0 点自动归零，不把昨天的时长带入今天。
 - **顶部常驻**：在会话标题栏右侧显示「今日 2 小时 15 分钟」与环形进度。进度环按余量显示标准红黄绿三色：低于上限 80% 为绿色，80%–120% 为黄色，超过上限 120% 后为红色；达到上限时文案切换为「该休息」。深色主题下使用同一组色相的高亮变体。
+- **近 7 天柱状图**：鼠标悬浮或键盘聚焦标题栏胶囊时，弹出卡片以柱状图展示最近 7 天的每日使用时长与 7 天合计；柱子沿用进度环的三色档位（低于上限 80% 绿色、80%–120% 黄色、超过 120% 红色），今日柱高亮；历史时长每天自动归档，保留最近 30 天，并随 Host 状态持久化。
 - **休息提醒**：达到每日上限之前，每累计使用满设定间隔（默认 45 分钟）提醒一次；达到上限（默认 2 小时）后改为每 20 分钟提醒一次。提醒卡片出现在界面顶部，可以选择：
   - 「知道了」：关闭当前这一档，到下一个提醒节点（按设定间隔 / 超限后每 20 分钟）再次出现；
   - 「今天不再提醒」：今天剩余时间不再弹出，明天重新开始。
@@ -78,7 +79,7 @@
 
 ## 数据与权限
 
-- **Host 状态**：`<profile>/data/dsh-health-usage/state.json`，包含当天的日期、已用秒数、已确认的提醒档位、是否「今天不再提醒」，以及上述设置项与设置时间戳。写入采用临时文件 + 原子重命名。
+- **Host 状态**：`<profile>/data/dsh-health-usage/state.json`，包含当天的日期、已用秒数、最近 30 天的每日历史时长、已确认的提醒档位、是否「今天不再提醒」，以及上述设置项与设置时间戳。写入采用临时文件 + 原子重命名。
 - **浏览器本地存储**（按 origin 隔离）：
   - `@local/dsh-health-usage/state/v1`：本地计时缓存；
   - `@local/dsh-health-usage/settings/v2`：设置缓存与设置时间戳；
