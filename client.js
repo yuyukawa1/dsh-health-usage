@@ -172,12 +172,15 @@ window.__ModuleLoader__.load({
         border-radius: 14px;
         border: 1px solid var(--dsw-alias-border-l1);
         background: var(--dsw-alias-bg-layer-1);
+        background-image: linear-gradient(var(--dsw-alias-bg-layer-1), var(--dsw-alias-bg-layer-1));
         color: var(--dsw-alias-label-primary);
         font-size: 12px;
         line-height: 1.4;
         font-variant-numeric: tabular-nums;
         pointer-events: none;
         user-select: none;
+        -webkit-backdrop-filter: blur(18px) saturate(150%);
+        backdrop-filter: blur(18px) saturate(150%);
         box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.06);
         animation: dhu-tip-in 0.14s ease-out;
       }
