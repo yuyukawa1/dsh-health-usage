@@ -96,12 +96,15 @@ window.__ModuleLoader__.load({
 
     const CSS = `
       .dhu-pill {
+        --dhu-pill-bg: var(--m3-surface-container, #ffffff);
         display: inline-flex;
         align-items: center;
         gap: 6px;
         height: 24px;
         padding: 0 8px;
+        border: 1px solid color-mix(in srgb, var(--dhu-tone) 42%, transparent);
         border-radius: 999px;
+        background: color-mix(in srgb, var(--dhu-tone) 12%, var(--dhu-pill-bg));
         font-size: 12px;
         line-height: 1;
         color: var(--dsw-alias-label-secondary);
@@ -131,6 +134,9 @@ window.__ModuleLoader__.load({
       :root[data-theme='dark'] .dhu-bar-col {
         --dhu-tone: #81c784;
       }
+      :root[data-theme='dark'] .dhu-pill {
+        --dhu-pill-bg: var(--m3-surface-container, #232327);
+      }
       :root[data-theme='dark'] .dhu-pill--warn,
       :root[data-theme='dark'] .dhu-bar-col--warn {
         --dhu-tone: #ffd54f;
@@ -143,6 +149,9 @@ window.__ModuleLoader__.load({
         :root:not([data-theme]) .dhu-pill,
         :root:not([data-theme]) .dhu-bar-col {
           --dhu-tone: #81c784;
+        }
+        :root:not([data-theme]) .dhu-pill {
+          --dhu-pill-bg: var(--m3-surface-container, #232327);
         }
         :root:not([data-theme]) .dhu-pill--warn,
         :root:not([data-theme]) .dhu-bar-col--warn {
@@ -159,7 +168,7 @@ window.__ModuleLoader__.load({
         color: var(--dhu-tone);
       }
       .dhu-pill:hover {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+        background: color-mix(in srgb, var(--dhu-tone) 22%, var(--dhu-pill-bg));
       }
       .dhu-pill:focus-visible {
         outline: 2px solid var(--dsw-alias-brand-primary);

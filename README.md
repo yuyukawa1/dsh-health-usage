@@ -1,7 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.11.2-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.3-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
@@ -176,7 +176,7 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## 变更记录
 
-当前版本为 0.11.2；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 0.11.3；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 许可证
 
