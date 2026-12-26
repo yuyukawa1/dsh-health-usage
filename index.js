@@ -75,9 +75,12 @@ function readUsageState(logger) {
   let raw
   try {
     raw = readFileSync(usageStatePath(), 'utf8')
-  } catch {
-    /* A missing file is the normal first run, not corruption. */
-    return null
+  } catch (error) {
+    /* A missing file is the normal first run, not corruption. Other read
+       errors must not look like an empty state: a POST merge would then
+       overwrite the host's counters. */
+    if (error?.code === 'ENOENT') return null
+    throw error
   }
   try {
     return normalizeUsageState(JSON.parse(raw))
@@ -194,14 +197,14 @@ export function normalizeUsageState(payload) {
       limitMinutes: clampInteger(settings.limitMinutes, LIMIT_MIN_MINUTES, LIMIT_MAX_MINUTES) ?? 120,
       preIntervalMinutes: clampInteger(settings.preIntervalMinutes, 10, 180) ?? 45,
       /* One session-token nudge per configured step; 150 means 150M tokens. */
-      tokenAlertEnabled: settings.tokenAlertEnabled !== false,
+      tokenAlertEnabled: toBool(settings.tokenAlertEnabled),
       tokenAlertMillion: clampInteger(
         settings.tokenAlertMillion,
         TOKEN_ALERT_MIN_MILLION,
         TOKEN_ALERT_MAX_MILLION,
       ) ?? 150,
       /* A single turn that runs too long is reminded, then stopped. */
-      taskWatchEnabled: settings.taskWatchEnabled !== false,
+      taskWatchEnabled: toBool(settings.taskWatchEnabled),
       taskWarnMinutes,
       taskStopMinutes,
     },
@@ -264,7 +267,11 @@ export function apply(ctx) {
   const startedTurns = new Map()
 
   function taskSettings() {
-    return readUsageState(ctx.logger)?.settings ?? null
+    try {
+      return readUsageState(ctx.logger)?.settings ?? null
+    } catch {
+      return null
+    }
   }
 
   function activeTasksPayload() {
@@ -337,7 +344,10 @@ export function apply(ctx) {
     for (const [sessionId, entry] of Array.from(startedTurns)) {
       if (now - entry.startedAt < stopMinutes * 60 * 1000) continue
       const outcome = stopLongTurn(sessionId)
-      if (outcome === 'failed') continue
+      /* 'missing' may just mean the agent has not registered yet (or the
+         host is mid-restart). Dropping the entry here would make a long turn
+         escape the stop silently; MAX_TRACKED_TURNS bounds abandoned entries. */
+      if (outcome === 'failed' || outcome === 'missing') continue
       startedTurns.delete(sessionId)
       if (outcome === 'stopped') {
         ctx.logger?.info?.(
@@ -395,7 +405,14 @@ export function apply(ctx) {
           return
         }
         if (request.method === 'GET' || request.method === 'HEAD') {
-          const state = readUsageState(ctx.logger)
+          let state
+          try {
+            state = readUsageState(ctx.logger)
+          } catch (error) {
+            ctx.logger?.warn?.('[health-usage] 读取状态文件失败，拒绝用空状态覆盖', error)
+            finish(500, { error: 'state read failed' })
+            return
+          }
           /* activeTasks is live-only; the normalizer ignores it on POST, so a
              client flush can never persist the watchdog's memory. */
           finish(200, {
@@ -466,7 +483,15 @@ export function apply(ctx) {
             finish(400)
             return
           }
-          const merged = mergeUsageState(readUsageState(ctx.logger), normalized)
+          let existing
+          try {
+            existing = readUsageState(ctx.logger)
+          } catch (error) {
+            ctx.logger?.warn?.('[health-usage] 读取状态文件失败，本次写入已拒绝', error)
+            finish(500, { error: 'state read failed' })
+            return
+          }
+          const merged = mergeUsageState(existing, normalized)
           writeUsageState(merged, ctx.logger)
           finish(200, merged)
         })

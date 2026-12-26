@@ -318,6 +318,21 @@ scenario('counting only while visible, focused, and recently active', () => {
   check('pill renders today label', h.texts(tree).some((text) => text.startsWith('pill.today')), h.texts(tree));
 });
 
+scenario('returning from a hidden tab does not charge hidden time', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
+  h.component('conversation.session.header.utilities', 'health-usage');
+
+  h.tick(3);
+  check('3 active ticks add 15s', h.read().usedSec === 15, h.read());
+
+  h.document.visibilityState = 'hidden';
+  h.fire('visibilitychange');
+  h.clock.now += 31 * 60 * 1000; // hidden for a long time; interval callbacks suspended
+  h.document.visibilityState = 'visible';
+  h.fire('visibilitychange');
+  check('returning does not count a TICK_MS of hidden time', h.read().usedSec === 15, h.read());
+});
+
 scenario('daily rollover resets the counter', () => {
   const h = makeHarness({ day: '2000-01-01', usedSec: 5000, dismissed: false });
   check('old day resets to 0', h.read().usedSec === 0 && h.read().day === todayKey(), h.read());

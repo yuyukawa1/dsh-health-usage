@@ -93,10 +93,16 @@ check(
     .tokenAlertMillion === 150,
 );
 check(
-  'only an explicit false switches token reminders off',
+  'string false/0/off and boolean false switch token reminders off',
   normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: 'no' } }).settings
     .tokenAlertEnabled === true &&
     normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: false } }).settings
+      .tokenAlertEnabled === false &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: 'false' } }).settings
+      .tokenAlertEnabled === false &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: 'off' } }).settings
+      .tokenAlertEnabled === false &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { tokenAlertEnabled: '0' } }).settings
       .tokenAlertEnabled === false,
 );
 check(
@@ -127,10 +133,14 @@ check(
   taskStopFloor.settings,
 );
 check(
-  'only an explicit false switches long-turn protection off',
+  'string false/0/off and boolean false switch long-turn protection off',
   normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { taskWatchEnabled: 'no' } }).settings
     .taskWatchEnabled === true &&
     normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { taskWatchEnabled: false } }).settings
+      .taskWatchEnabled === false &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { taskWatchEnabled: 'false' } }).settings
+      .taskWatchEnabled === false &&
+    normalizeUsageState({ day: '2026-11-16', usedSec: 0, settings: { taskWatchEnabled: '0' } }).settings
       .taskWatchEnabled === false,
 );
 check(

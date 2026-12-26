@@ -1231,7 +1231,14 @@ window.__ModuleLoader__.load({
           lastInputAt = Date.now();
         };
         const onVisibility = () => {
-          markInput();
+          const now = Date.now();
+          lastInputAt = now;
+          /* Returning from a hidden/throttled tab: without resetting the tick
+             anchor the first active tick would charge up to a full TICK_MS of
+             time spent hidden. */
+          if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+            lastTickAt = now;
+          }
           tick();
         };
         const onPageHide = () => writeState(state);
