@@ -1,11 +1,11 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.11.4-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.12.0-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
-一个 DeepSeek Harness（DSH）Web UI 插件，用于统计每天在 DSH 前台的活跃使用时长，并在达到每日上限时提醒休息；同时提供会话级 token 用量提醒与单轮任务超时保护。每日上限、上限前的提醒间隔、token 提醒阈值、单轮任务提醒与自动停止时间都可以在「设置 → 健康使用」中调整。
+一个 DeepSeek Harness（DSH）Web UI 插件，用于统计每天在 DSH 前台的活跃使用时长，并在达到每日上限时提醒休息；同时提供会话级 token 用量提醒与单轮任务超时保护。每日上限、上限前的提醒间隔、token 提醒阈值、单轮任务提醒与自动停止时间都可以在「设置 → 健康使用」中调整。设置页采用 Material 3 风格的分组卡片、开关与描边输入框，安装 Material 3 皮肤时自动沿用其动态配色。
 
 ## 项目简介
 
@@ -27,6 +27,7 @@
 
 - **前台计时**：仅当 DSH 窗口可见、获得焦点，且最近 3 分钟内有交互（点击、移动、滚动、键盘输入等）时累计时长；切换到其他窗口、最小化，或超过 3 分钟没有任何输入时自动暂停，返回并产生输入后从当前时刻继续计时，不补计离开期间。
 - **每日累计**：按本机本地日期计数，每天 0 点自动归零，不把昨天的时长带入今天。
+- **M3 设置页**：采用 Material 3 分组圆角卡片、开关与描边数字输入框；检测到 Material 3 皮肤的 `--m3-*` 变量时自动沿用动态配色，未启用时回退到 DSH 主题色。
 - **顶部常驻**：在会话标题栏右侧显示「今日 2 小时 15 分钟」与环形进度。进度环按已用比例显示红黄绿三色：低于上限 80% 为绿色，80%–120% 为黄色，超过上限 120% 后为红色；达到上限时文案切换为「该休息」。深色主题下使用同一组色相的高亮变体。
 - **近 7 天柱状图**：鼠标悬浮或键盘聚焦标题栏胶囊时，弹出卡片以柱状图展示最近 7 天的每日使用时长与 7 天合计；柱子沿用进度环的三色档位（低于上限 80% 绿色、80%–120% 黄色、超过 120% 红色），今日柱高亮；历史时长每天自动归档，保留最近 30 天，并随 Host 状态持久化。
 - **休息提醒**：达到每日上限之前，每累计使用满设定间隔（默认 45 分钟）提醒一次；达到上限（默认 2 小时）后改为每 20 分钟提醒一次。提醒卡片出现在界面顶部，可以选择：
@@ -176,7 +177,7 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## 变更记录
 
-当前版本为 0.11.4；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 0.12.0；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 许可证
 

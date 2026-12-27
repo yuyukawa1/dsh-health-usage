@@ -535,6 +535,14 @@ scenario('settings switch the timer and change the two intervals', () => {
   const boxes = fields.filter((field) => field.props.type === 'checkbox');
   const numbers = fields.filter((field) => field.props.type === 'number');
   check('three switches and five fields', boxes.length === 3 && numbers.length === 5, fields.length);
+  check('switches use Material 3 switch semantics', boxes.every((box) => box.props.role === 'switch'));
+  check(
+    'controls are grouped into three Material 3 sections',
+    ['settings.groupDaily', 'settings.groupToken', 'settings.groupTask'].every((key) =>
+      h.texts(first).some((text) => text.startsWith(key)),
+    ),
+    h.texts(first),
+  );
   check('timer is on by default', boxes[0].props.checked === true);
   check('session token reminders are on by default', boxes[1].props.checked === true);
   check('long-turn protection is on by default', boxes[2].props.checked === true);

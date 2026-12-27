@@ -372,79 +372,211 @@ window.__ModuleLoader__.load({
         outline-offset: 2px;
       }
       .dhu-settings {
+        --dhu-m3-surface: var(--m3-surface, var(--dsw-alias-bg-base, #fdf7ff));
+        --dhu-m3-surface-low: var(--m3-surface-container-low, var(--dsw-alias-bg-layer-1, #f7f2fa));
+        --dhu-m3-surface-high: var(--m3-surface-container-high, var(--dsw-alias-bg-layer-2, #ece6f0));
+        --dhu-m3-surface-highest: var(
+          --m3-surface-container-highest,
+          var(--dsw-alias-bg-layer-2, #e6e0e9)
+        );
+        --dhu-m3-on-surface: var(--m3-on-surface, var(--dsw-alias-label-primary, #1d1b20));
+        --dhu-m3-on-surface-variant: var(
+          --m3-on-surface-variant,
+          var(--dsw-alias-label-secondary, #49454f)
+        );
+        --dhu-m3-primary: var(--m3-primary, var(--dsw-alias-brand-primary, #6750a4));
+        --dhu-m3-on-primary: var(--m3-on-primary, #ffffff);
+        --dhu-m3-primary-container: var(
+          --m3-primary-container,
+          color-mix(in srgb, var(--dsw-alias-brand-primary, #6750a4) 14%, var(--dsw-alias-bg-base, #fdf7ff))
+        );
+        --dhu-m3-on-primary-container: var(
+          --m3-on-primary-container,
+          var(--dsw-alias-label-primary, #21005d)
+        );
+        --dhu-m3-outline: var(--m3-outline, var(--dsw-alias-border-l2, #79747e));
+        --dhu-m3-outline-variant: var(--m3-outline-variant, var(--dsw-alias-border-l1, #cac4d0));
+        --dhu-m3-card-shape: var(--m3-shape-2xl, 28px);
+        --dhu-m3-field-shape: var(--m3-shape-md, 12px);
+        --dhu-m3-font: var(--m3-type-family, inherit);
+        --dhu-m3-ease: var(--m3-ease-emphasized, cubic-bezier(0.2, 0, 0, 1));
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        max-width: 560px;
-        padding: 4px 0;
+        gap: 16px;
+        max-width: 640px;
+        padding: 4px 0 12px;
+        color: var(--dhu-m3-on-surface);
+        font-family: var(--dhu-m3-font);
+      }
+      .dhu-settings-hero {
+        padding: 16px 20px;
+        border-radius: var(--dhu-m3-card-shape);
+        background: var(--dhu-m3-primary-container);
+        color: var(--dhu-m3-on-primary-container);
       }
       .dhu-settings-desc {
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.6;
+        letter-spacing: 0.01em;
+      }
+      .dhu-settings-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .dhu-settings-group-title {
+        padding: 0 10px;
         font-size: 12px;
-        color: var(--dsw-alias-label-secondary);
+        font-weight: 600;
+        line-height: 1.4;
+        letter-spacing: 0.04em;
+        color: var(--dhu-m3-primary);
       }
       .dhu-settings-card {
-        background: var(--dsw-alias-bg-layer-1);
-        border: 1px solid var(--dsw-alias-border-l2);
-        border-radius: 10px;
-        padding: 0 14px;
+        background: var(--dhu-m3-surface-low);
+        border: 1px solid color-mix(in srgb, var(--dhu-m3-outline-variant) 38%, transparent);
+        border-radius: var(--dhu-m3-card-shape);
+        padding: 0 18px;
+        box-shadow: 0 6px 18px -14px rgba(0, 0, 0, 0.35);
       }
       .dhu-setting-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 16px;
-        padding: 13px 0;
-        border-bottom: 1px solid var(--dsw-alias-border-l1);
+        padding: 14px 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--dhu-m3-outline-variant) 45%, transparent);
       }
       .dhu-setting-row:last-child {
         border-bottom: none;
       }
       .dhu-setting-copy {
         min-width: 0;
+        flex: 1 1 auto;
       }
       .dhu-setting-title {
-        font-size: 13px;
+        font-size: 13.5px;
         font-weight: 500;
-        color: var(--dsw-alias-label-primary);
+        line-height: 1.45;
+        color: var(--dhu-m3-on-surface);
       }
       .dhu-setting-hint {
         margin-top: 3px;
         font-size: 12px;
-        line-height: 1.45;
-        color: var(--dsw-alias-label-secondary);
+        line-height: 1.5;
+        color: var(--dhu-m3-on-surface-variant);
+      }
+      .dhu-switch {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        width: 52px;
+        height: 32px;
+        cursor: pointer;
       }
       .dhu-check {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .dhu-switch-track {
+        position: absolute;
+        inset: 0;
+        box-sizing: border-box;
+        border: 2px solid var(--dhu-m3-outline);
+        border-radius: 999px;
+        background: var(--dhu-m3-surface-highest);
+        transition:
+          background-color 0.18s var(--dhu-m3-ease),
+          border-color 0.18s var(--dhu-m3-ease);
+      }
+      .dhu-switch-track::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 6px;
         width: 16px;
         height: 16px;
-        flex: none;
-        accent-color: var(--dsw-alias-brand-primary);
-        cursor: pointer;
+        border-radius: 50%;
+        background: var(--dhu-m3-outline);
+        transform: translateY(-50%);
+        transition:
+          left 0.18s var(--dhu-m3-ease),
+          width 0.18s var(--dhu-m3-ease),
+          height 0.18s var(--dhu-m3-ease),
+          background-color 0.18s var(--dhu-m3-ease);
+      }
+      .dhu-check:checked + .dhu-switch-track {
+        border-color: var(--dhu-m3-primary);
+        background: var(--dhu-m3-primary);
+      }
+      .dhu-check:checked + .dhu-switch-track::after {
+        left: 22px;
+        width: 24px;
+        height: 24px;
+        background: var(--dhu-m3-on-primary);
+      }
+      .dhu-switch:hover .dhu-switch-track {
+        border-color: var(--dhu-m3-primary);
+      }
+      .dhu-check:focus-visible + .dhu-switch-track {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-m3-primary) 35%, transparent);
       }
       .dhu-limit {
         display: flex;
         align-items: center;
         gap: 6px;
         flex: none;
+        box-sizing: border-box;
+        height: 36px;
+        padding: 0 10px;
+        border-radius: var(--dhu-m3-field-shape);
+        border: 1px solid var(--dhu-m3-outline-variant);
+        background: var(--dhu-m3-surface-high);
+        transition:
+          background-color 0.18s var(--dhu-m3-ease),
+          border-color 0.18s var(--dhu-m3-ease),
+          box-shadow 0.18s var(--dhu-m3-ease);
+      }
+      .dhu-limit:focus-within {
+        border-color: var(--dhu-m3-primary);
+        background: var(--dhu-m3-surface);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-m3-primary) 24%, transparent);
       }
       .dhu-number {
-        width: 72px;
-        height: 28px;
+        width: 64px;
+        height: 32px;
         box-sizing: border-box;
-        padding: 0 8px;
-        border-radius: 6px;
-        border: 1px solid var(--dsw-alias-border-l2);
-        background: var(--dsw-alias-bg-layer-2);
-        color: var(--dsw-alias-label-primary);
+        padding: 0;
+        border: none;
+        outline: none;
+        background: transparent;
+        color: var(--dhu-m3-on-surface);
+        font: inherit;
         font-size: 13px;
+        font-variant-numeric: tabular-nums;
         text-align: right;
+        -moz-appearance: textfield;
+        appearance: textfield;
       }
       .dhu-number:focus-visible {
-        outline: 2px solid var(--dsw-alias-brand-primary);
-        outline-offset: 1px;
+        outline: none;
+      }
+      .dhu-number::-webkit-outer-spin-button,
+      .dhu-number::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
       }
       .dhu-unit {
-        font-size: 12px;
-        color: var(--dsw-alias-label-secondary);
+        font-size: 11px;
+        line-height: 1;
+        color: var(--dhu-m3-on-surface-variant);
+        white-space: nowrap;
       }
       /* The session-token nudge is an inline banner above the composer (the
          dock clips overflow, so it deliberately is not a fixed card). */
@@ -486,6 +618,9 @@ window.__ModuleLoader__.load({
       }
       @media (prefers-reduced-motion: reduce) {
         .dhu-card { animation: none; }
+        .dhu-switch-track,
+        .dhu-switch-track::after,
+        .dhu-limit { transition: none; }
       }
       @media (max-width: 560px) {
         .dhu-card { top: 64px; }
@@ -507,6 +642,9 @@ window.__ModuleLoader__.load({
       'reminder.dismiss': '今天不再提醒',
       'settings.section': '健康使用',
       'settings.today': '今日已用 {duration}，数据只保存在本机。',
+      'settings.groupDaily': '每日使用',
+      'settings.groupToken': 'Token 用量',
+      'settings.groupTask': '长轮任务',
       'settings.timerTitle': '每日计时与休息提醒',
       'settings.timerHint': '只在 DSH 窗口可见、聚焦且 3 分钟内有操作时计时；超过 3 分钟不动自动暂停，达到上限后弹出休息提醒。',
       'settings.limitTitle': '每日上限',
@@ -566,6 +704,9 @@ window.__ModuleLoader__.load({
       'reminder.dismiss': "Don't remind me today",
       'settings.section': 'Healthy usage',
       'settings.today': 'Used {duration} today. Stored on this machine only.',
+      'settings.groupDaily': 'Daily usage',
+      'settings.groupToken': 'Token usage',
+      'settings.groupTask': 'Long-turn protection',
       'settings.timerTitle': 'Daily timer and rest reminders',
       'settings.timerHint': 'Counts only while the DSH window is visible, focused, and had input in the last 3 minutes; the timer pauses after that. A rest reminder appears at the daily limit.',
       'settings.limitTitle': 'Daily limit',
@@ -2000,6 +2141,77 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function settingsToggleRow({ title, hint, checked, onChange }) {
+          return h(
+            'div',
+            { className: 'dhu-setting-row' },
+            h(
+              'div',
+              { className: 'dhu-setting-copy' },
+              h('div', { className: 'dhu-setting-title' }, title),
+              h('div', { className: 'dhu-setting-hint' }, hint),
+            ),
+            h(
+              'label',
+              { className: 'dhu-switch' },
+              h('input', {
+                type: 'checkbox',
+                className: 'dhu-check',
+                role: 'switch',
+                checked,
+                'aria-label': title,
+                onChange: (event) => onChange(event.target.checked),
+              }),
+              h('span', { className: 'dhu-switch-track', 'aria-hidden': true }),
+            ),
+          );
+        }
+
+        function settingsNumberRow({
+          title,
+          hint,
+          value,
+          min,
+          max,
+          step,
+          unit,
+          onDraft,
+          onCommit,
+        }) {
+          return h(
+            'div',
+            { className: 'dhu-setting-row' },
+            h(
+              'div',
+              { className: 'dhu-setting-copy' },
+              h('div', { className: 'dhu-setting-title' }, title),
+              h('div', { className: 'dhu-setting-hint' }, hint),
+            ),
+            h(
+              'div',
+              { className: 'dhu-limit' },
+              h('input', {
+                type: 'number',
+                className: 'dhu-number',
+                min,
+                max,
+                step,
+                value,
+                'aria-label': title,
+                onChange: (event) => onDraft(event.target.value),
+                onBlur: (event) => onCommit(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    onCommit(event.currentTarget.value);
+                  }
+                },
+              }),
+              h('span', { className: 'dhu-unit' }, unit),
+            ),
+          );
+        }
+
         function SettingsPage() {
           useLocaleRevision(locale);
           const settings = useStoreSnapshot(settingsStore);
@@ -2097,224 +2309,111 @@ window.__ModuleLoader__.load({
             { className: 'dhu-settings' },
             h(
               'div',
-              { className: 'dhu-settings-desc' },
-              t('settings.today', { duration: formatMinutes(usedMinutes, t) }),
+              { className: 'dhu-settings-hero' },
+              h(
+                'div',
+                { className: 'dhu-settings-desc' },
+                t('settings.today', { duration: formatMinutes(usedMinutes, t) }),
+              ),
             ),
             h(
-              'div',
-              { className: 'dhu-settings-card' },
+              'section',
+              { className: 'dhu-settings-group' },
+              h('div', { className: 'dhu-settings-group-title' }, t('settings.groupDaily')),
               h(
                 'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.timerTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.timerHint')),
-                ),
-                h('input', {
-                  type: 'checkbox',
-                  className: 'dhu-check',
+                { className: 'dhu-settings-card' },
+                settingsToggleRow({
+                  title: t('settings.timerTitle'),
+                  hint: t('settings.timerHint'),
                   checked: settings.timerEnabled,
-                  'aria-label': t('settings.timerTitle'),
-                  onChange: (event) => settingsStore.set({ timerEnabled: event.target.checked }),
+                  onChange: (checked) => settingsStore.set({ timerEnabled: checked }),
+                }),
+                settingsNumberRow({
+                  title: t('settings.limitTitle'),
+                  hint: t('settings.limitHint'),
+                  value: draft,
+                  min: LIMIT_MIN_MINUTES,
+                  max: LIMIT_MAX_MINUTES,
+                  step: 5,
+                  unit: t('settings.minutes'),
+                  onDraft: setDraft,
+                  onCommit: commitLimit,
+                }),
+                settingsNumberRow({
+                  title: t('settings.preIntervalTitle'),
+                  hint: t('settings.preIntervalHint'),
+                  value: draftPre,
+                  min: PRE_INTERVAL_MIN_MINUTES,
+                  max: PRE_INTERVAL_MAX_MINUTES,
+                  step: 5,
+                  unit: t('settings.minutes'),
+                  onDraft: setDraftPre,
+                  onCommit: commitPre,
                 }),
               ),
+            ),
+            h(
+              'section',
+              { className: 'dhu-settings-group' },
+              h('div', { className: 'dhu-settings-group-title' }, t('settings.groupToken')),
               h(
                 'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.limitTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.limitHint')),
-                ),
-                h(
-                  'div',
-                  { className: 'dhu-limit' },
-                  h('input', {
-                    type: 'number',
-                    className: 'dhu-number',
-                    min: LIMIT_MIN_MINUTES,
-                    max: LIMIT_MAX_MINUTES,
-                    step: 5,
-                    value: draft,
-                    'aria-label': t('settings.limitTitle'),
-                    onChange: (event) => setDraft(event.target.value),
-                    onBlur: (event) => commitLimit(event.target.value),
-                    onKeyDown: (event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        commitLimit(event.currentTarget.value);
-                      }
-                    },
-                  }),
-                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
-                ),
-              ),
-              h(
-                'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.preIntervalTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.preIntervalHint')),
-                ),
-                h(
-                  'div',
-                  { className: 'dhu-limit' },
-                  h('input', {
-                    type: 'number',
-                    className: 'dhu-number',
-                    min: PRE_INTERVAL_MIN_MINUTES,
-                    max: PRE_INTERVAL_MAX_MINUTES,
-                    step: 5,
-                    value: draftPre,
-                    'aria-label': t('settings.preIntervalTitle'),
-                    onChange: (event) => setDraftPre(event.target.value),
-                    onBlur: (event) => commitPre(event.target.value),
-                    onKeyDown: (event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        commitPre(event.currentTarget.value);
-                      }
-                    },
-                  }),
-                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
-                ),
-              ),
-              h(
-                'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.tokenTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.tokenHint')),
-                ),
-                h('input', {
-                  type: 'checkbox',
-                  className: 'dhu-check',
+                { className: 'dhu-settings-card' },
+                settingsToggleRow({
+                  title: t('settings.tokenTitle'),
+                  hint: t('settings.tokenHint'),
                   checked: settings.tokenAlertEnabled,
-                  'aria-label': t('settings.tokenTitle'),
-                  onChange: (event) =>
-                    settingsStore.set({ tokenAlertEnabled: event.target.checked }),
+                  onChange: (checked) => settingsStore.set({ tokenAlertEnabled: checked }),
+                }),
+                settingsNumberRow({
+                  title: t('settings.tokenThresholdTitle'),
+                  hint: t('settings.tokenThresholdHint'),
+                  value: draftToken,
+                  min: TOKEN_ALERT_MIN_MILLION,
+                  max: TOKEN_ALERT_MAX_MILLION,
+                  step: 10,
+                  unit: t('settings.million'),
+                  onDraft: setDraftToken,
+                  onCommit: commitToken,
                 }),
               ),
+            ),
+            h(
+              'section',
+              { className: 'dhu-settings-group' },
+              h('div', { className: 'dhu-settings-group-title' }, t('settings.groupTask')),
               h(
                 'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.tokenThresholdTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.tokenThresholdHint')),
-                ),
-                h(
-                  'div',
-                  { className: 'dhu-limit' },
-                  h('input', {
-                    type: 'number',
-                    className: 'dhu-number',
-                    min: TOKEN_ALERT_MIN_MILLION,
-                    max: TOKEN_ALERT_MAX_MILLION,
-                    step: 10,
-                    value: draftToken,
-                    'aria-label': t('settings.tokenThresholdTitle'),
-                    onChange: (event) => setDraftToken(event.target.value),
-                    onBlur: (event) => commitToken(event.target.value),
-                    onKeyDown: (event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        commitToken(event.currentTarget.value);
-                      }
-                    },
-                  }),
-                  h('span', { className: 'dhu-unit' }, t('settings.million')),
-                ),
-              ),
-              h(
-                'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.taskTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.taskHint')),
-                ),
-                h('input', {
-                  type: 'checkbox',
-                  className: 'dhu-check',
+                { className: 'dhu-settings-card' },
+                settingsToggleRow({
+                  title: t('settings.taskTitle'),
+                  hint: t('settings.taskHint'),
                   checked: settings.taskWatchEnabled,
-                  'aria-label': t('settings.taskTitle'),
-                  onChange: (event) =>
-                    settingsStore.set({ taskWatchEnabled: event.target.checked }),
+                  onChange: (checked) => settingsStore.set({ taskWatchEnabled: checked }),
                 }),
-              ),
-              h(
-                'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.taskWarnTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.taskWarnHint')),
-                ),
-                h(
-                  'div',
-                  { className: 'dhu-limit' },
-                  h('input', {
-                    type: 'number',
-                    className: 'dhu-number',
-                    min: TASK_WARN_MIN_MINUTES,
-                    max: TASK_WARN_MAX_MINUTES,
-                    step: 5,
-                    value: draftTaskWarn,
-                    'aria-label': t('settings.taskWarnTitle'),
-                    onChange: (event) => setDraftTaskWarn(event.target.value),
-                    onBlur: (event) => commitTaskWarn(event.target.value),
-                    onKeyDown: (event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        commitTaskWarn(event.currentTarget.value);
-                      }
-                    },
-                  }),
-                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
-                ),
-              ),
-              h(
-                'div',
-                { className: 'dhu-setting-row' },
-                h(
-                  'div',
-                  { className: 'dhu-setting-copy' },
-                  h('div', { className: 'dhu-setting-title' }, t('settings.taskStopTitle')),
-                  h('div', { className: 'dhu-setting-hint' }, t('settings.taskStopHint')),
-                ),
-                h(
-                  'div',
-                  { className: 'dhu-limit' },
-                  h('input', {
-                    type: 'number',
-                    className: 'dhu-number',
-                    min: TASK_STOP_MIN_MINUTES,
-                    max: TASK_STOP_MAX_MINUTES,
-                    step: 5,
-                    value: draftTaskStop,
-                    'aria-label': t('settings.taskStopTitle'),
-                    onChange: (event) => setDraftTaskStop(event.target.value),
-                    onBlur: (event) => commitTaskStop(event.target.value),
-                    onKeyDown: (event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        commitTaskStop(event.currentTarget.value);
-                      }
-                    },
-                  }),
-                  h('span', { className: 'dhu-unit' }, t('settings.minutes')),
-                ),
+                settingsNumberRow({
+                  title: t('settings.taskWarnTitle'),
+                  hint: t('settings.taskWarnHint'),
+                  value: draftTaskWarn,
+                  min: TASK_WARN_MIN_MINUTES,
+                  max: TASK_WARN_MAX_MINUTES,
+                  step: 5,
+                  unit: t('settings.minutes'),
+                  onDraft: setDraftTaskWarn,
+                  onCommit: commitTaskWarn,
+                }),
+                settingsNumberRow({
+                  title: t('settings.taskStopTitle'),
+                  hint: t('settings.taskStopHint'),
+                  value: draftTaskStop,
+                  min: TASK_STOP_MIN_MINUTES,
+                  max: TASK_STOP_MAX_MINUTES,
+                  step: 5,
+                  unit: t('settings.minutes'),
+                  onDraft: setDraftTaskStop,
+                  onCommit: commitTaskStop,
+                }),
               ),
             ),
           );
