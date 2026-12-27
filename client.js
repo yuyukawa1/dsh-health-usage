@@ -37,7 +37,8 @@ window.__ModuleLoader__.load({
     /* The timer switch, the daily limit, the pre-limit interval, and the
        session-token nudge. The defaults mirror the author's daily setup: a
        2-hour limit, a nudge every 45 minutes before it, one token nudge per
-       150M tokens, and a turn stopped at 60 minutes. */
+       150M tokens, and a 60-minute stop time that only applies when the
+       optional auto-stop switch is turned on. */
     const DEFAULT_SETTINGS = {
       timerEnabled: true,
       limitMinutes: 120,
@@ -45,6 +46,7 @@ window.__ModuleLoader__.load({
       tokenAlertEnabled: true,
       tokenAlertMillion: 150,
       taskWatchEnabled: true,
+      taskAutoStopEnabled: false,
       taskWarnMinutes: 30,
       taskStopMinutes: 60,
     };
@@ -66,8 +68,9 @@ window.__ModuleLoader__.load({
     }
     const TOKEN_ALERT_MIN_MILLION = 1;
     const TOKEN_ALERT_MAX_MILLION = 10000;
-    /* A single turn that runs too long gets a reminder, then the Host stops it.
-       The stop is always at least five minutes after the reminder. */
+    /* A single turn that runs too long gets a reminder; the Host stops it only
+       when auto-stop is enabled. The stop is always at least five minutes
+       after the reminder. */
     const TASK_WARN_MIN_MINUTES = 5;
     const TASK_WARN_MAX_MINUTES = 180;
     const TASK_STOP_MIN_MINUTES = 10;
@@ -659,13 +662,16 @@ window.__ModuleLoader__.load({
       'settings.tokenThresholdTitle': '提醒阈值',
       'settings.tokenThresholdHint': '默认 150，可设 1–10000（百万 tokens），到达即提醒。',
       'settings.million': '百万 tokens',
-      'settings.taskTitle': '单轮任务超时保护',
-      'settings.taskHint': '单个任务（一轮对话）跑太久时提醒，并在到达停止时间后自动停止这一轮。',
+      'settings.taskTitle': '单轮任务超时提醒',
+      'settings.taskHint': '单个任务（一轮对话）跑太久时提醒；自动停止默认关闭，需要时可单独开启。',
       'settings.taskWarnTitle': '提醒时间',
       'settings.taskWarnHint': '单轮运行超过该时长就提醒，可设 5–180 分钟（默认 30）。',
+      'settings.taskAutoStopTitle': '自动停止超时任务',
+      'settings.taskAutoStopHint':
+        '默认关闭。关闭时只提醒不停止；开启后，单轮运行超过下方停止时间会被结束，排队消息保留。',
       'settings.taskStopTitle': '自动停止时间',
       'settings.taskStopHint':
-        '单轮运行超过该时长会自动停止，可设 10–240 分钟（默认 60），且至少比提醒时间晚 5 分钟。',
+        '开启自动停止后生效，可设 10–240 分钟（默认 60），且至少比提醒时间晚 5 分钟。',
       'token.title': '本会话 Token 用量偏高',
       'token.body':
         '本会话已累计使用 {total} tokens，每再累计 {step} 会再提醒一次。会话越长，上下文越重、花费越高；建议新开会话继续，或先精简上下文。',
@@ -674,6 +680,8 @@ window.__ModuleLoader__.load({
       'task.title': '这个任务跑得有点久了',
       'task.body':
         '这一轮已持续 {elapsed}，到 {stop} 会自动停止（还剩 {remain}）。如果快完成了可以等一等，否则现在叫停更省事。',
+      'task.bodyNoAutoStop':
+        '这一轮已持续 {elapsed}。如果快完成了可以等一等，否则现在手动停止更省事。',
       'task.ack': '知道了',
       'tip.title': '最近 7 天使用时长',
       'tip.total': '合计 {duration}',
@@ -721,14 +729,17 @@ window.__ModuleLoader__.load({
       'settings.tokenThresholdTitle': 'Reminder threshold',
       'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 million tokens (150, i.e. 150M, by default).',
       'settings.million': 'M tokens',
-      'settings.taskTitle': 'Long-turn protection',
+      'settings.taskTitle': 'Long-turn reminders',
       'settings.taskHint':
-        'Warns when a single turn runs too long, and stops that turn once it reaches the stop time.',
+        'Warns when a single turn runs too long. Automatic stopping is off by default and can be turned on separately.',
       'settings.taskWarnTitle': 'Reminder after',
       'settings.taskWarnHint': 'Reminds once one turn runs longer than this. 5–180 minutes (30 by default).',
+      'settings.taskAutoStopTitle': 'Stop timed-out turns automatically',
+      'settings.taskAutoStopHint':
+        'Off by default. When off, you are only reminded; when on, a turn running past the stop time below is ended and queued messages are kept.',
       'settings.taskStopTitle': 'Stop after',
       'settings.taskStopHint':
-        'Stops the turn automatically once it runs this long. 10–240 minutes (60 by default), always at least 5 minutes after the reminder.',
+        'Applies when automatic stopping is on. 10–240 minutes (60 by default), always at least 5 minutes after the reminder.',
       'token.title': 'This session is using a lot of tokens',
       'token.body':
         'This session has used {total} tokens, and each further {step} brings another nudge. Longer sessions mean heavier context and higher cost; consider starting a new session or trimming the context first.',
@@ -737,6 +748,8 @@ window.__ModuleLoader__.load({
       'task.title': 'This task has been running for a while',
       'task.body':
         'This turn has run for {elapsed}; it stops automatically at {stop} ({remain} left). If it is nearly done, wait it out; otherwise stop it now.',
+      'task.bodyNoAutoStop':
+        'This turn has run for {elapsed}. If it is nearly done, wait it out; otherwise stop it manually.',
       'task.ack': 'Got it',
       'tip.title': 'Usage · last 7 days',
       'tip.total': 'Total {duration}',
@@ -934,6 +947,7 @@ window.__ModuleLoader__.load({
               ? clampTokenMillion(tokenMillion)
               : DEFAULT_SETTINGS.tokenAlertMillion,
           taskWatchEnabled: parsed.taskWatchEnabled !== false,
+          taskAutoStopEnabled: parsed.taskAutoStopEnabled === true,
           taskWarnMinutes,
           taskStopMinutes:
             Number.isFinite(taskStop) && taskStop > 0
@@ -970,6 +984,7 @@ window.__ModuleLoader__.load({
           Number(next.tokenAlertMillion) || DEFAULT_SETTINGS.tokenAlertMillion,
         );
         next.taskWatchEnabled = next.taskWatchEnabled !== false;
+        next.taskAutoStopEnabled = next.taskAutoStopEnabled === true;
         next.taskWarnMinutes = clampTaskWarn(
           Number(next.taskWarnMinutes) || DEFAULT_SETTINGS.taskWarnMinutes,
         );
@@ -984,6 +999,7 @@ window.__ModuleLoader__.load({
           next.tokenAlertEnabled === state.tokenAlertEnabled &&
           next.tokenAlertMillion === state.tokenAlertMillion &&
           next.taskWatchEnabled === state.taskWatchEnabled &&
+          next.taskAutoStopEnabled === state.taskAutoStopEnabled &&
           next.taskWarnMinutes === state.taskWarnMinutes &&
           next.taskStopMinutes === state.taskStopMinutes
         ) {
@@ -1029,6 +1045,9 @@ window.__ModuleLoader__.load({
           if (typeof remote.taskWatchEnabled === 'boolean') {
             next.taskWatchEnabled = remote.taskWatchEnabled;
           }
+          if (typeof remote.taskAutoStopEnabled === 'boolean') {
+            next.taskAutoStopEnabled = remote.taskAutoStopEnabled;
+          }
           if (Number.isFinite(Number(remote.taskWarnMinutes))) {
             next.taskWarnMinutes = clampTaskWarn(Number(remote.taskWarnMinutes));
           }
@@ -1043,6 +1062,7 @@ window.__ModuleLoader__.load({
             next.tokenAlertEnabled === state.tokenAlertEnabled &&
             next.tokenAlertMillion === state.tokenAlertMillion &&
             next.taskWatchEnabled === state.taskWatchEnabled &&
+            next.taskAutoStopEnabled === state.taskAutoStopEnabled &&
             next.taskWarnMinutes === state.taskWarnMinutes &&
             next.taskStopMinutes === state.taskStopMinutes &&
             next.settingsChangedAt === state.settingsChangedAt
@@ -1582,6 +1602,7 @@ window.__ModuleLoader__.load({
             tokenAlertEnabled: settings.tokenAlertEnabled,
             tokenAlertMillion: settings.tokenAlertMillion,
             taskWatchEnabled: settings.taskWatchEnabled,
+            taskAutoStopEnabled: settings.taskAutoStopEnabled,
             taskWarnMinutes: settings.taskWarnMinutes,
             taskStopMinutes: settings.taskStopMinutes,
           },
@@ -2097,6 +2118,7 @@ window.__ModuleLoader__.load({
           if (!startedAt || acknowledgedAt === startedAt) return null;
           const warnMinutes = Number(task.warnMinutes) || settings.taskWarnMinutes;
           const stopMinutes = Number(task.stopMinutes) || settings.taskStopMinutes;
+          const autoStopEnabled = settings.taskAutoStopEnabled === true;
           const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
           const elapsedMinutes = Math.floor(elapsedSec / 60);
           if (elapsedMinutes < warnMinutes) return null;
@@ -2118,11 +2140,15 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'dhu-card-body', id: 'dhu-task-body' },
-                t('task.body', {
-                  elapsed: formatMinutes(elapsedMinutes, t),
-                  stop: formatMinutes(stopMinutes, t),
-                  remain: formatMinutes(remainingMinutes, t),
-                }),
+                autoStopEnabled
+                  ? t('task.body', {
+                      elapsed: formatMinutes(elapsedMinutes, t),
+                      stop: formatMinutes(stopMinutes, t),
+                      remain: formatMinutes(remainingMinutes, t),
+                    })
+                  : t('task.bodyNoAutoStop', {
+                      elapsed: formatMinutes(elapsedMinutes, t),
+                    }),
               ),
             ),
             h(
@@ -2402,6 +2428,12 @@ window.__ModuleLoader__.load({
                   unit: t('settings.minutes'),
                   onDraft: setDraftTaskWarn,
                   onCommit: commitTaskWarn,
+                }),
+                settingsToggleRow({
+                  title: t('settings.taskAutoStopTitle'),
+                  hint: t('settings.taskAutoStopHint'),
+                  checked: settings.taskAutoStopEnabled,
+                  onChange: (checked) => settingsStore.set({ taskAutoStopEnabled: checked }),
                 }),
                 settingsNumberRow({
                   title: t('settings.taskStopTitle'),

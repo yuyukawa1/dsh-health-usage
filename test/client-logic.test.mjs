@@ -534,7 +534,7 @@ scenario('settings switch the timer and change the two intervals', () => {
   const fields = inputs(first);
   const boxes = fields.filter((field) => field.props.type === 'checkbox');
   const numbers = fields.filter((field) => field.props.type === 'number');
-  check('three switches and five fields', boxes.length === 3 && numbers.length === 5, fields.length);
+  check('four switches and five fields', boxes.length === 4 && numbers.length === 5, fields.length);
   check('switches use Material 3 switch semantics', boxes.every((box) => box.props.role === 'switch'));
   check(
     'controls are grouped into three Material 3 sections',
@@ -545,7 +545,8 @@ scenario('settings switch the timer and change the two intervals', () => {
   );
   check('timer is on by default', boxes[0].props.checked === true);
   check('session token reminders are on by default', boxes[1].props.checked === true);
-  check('long-turn protection is on by default', boxes[2].props.checked === true);
+  check('long-turn reminders are on by default', boxes[2].props.checked === true);
+  check('automatic stopping is off by default', boxes[3].props.checked === false);
   check('the limit defaults to 120 minutes', numbers[0].props.value === '120');
   check('the pre-limit interval defaults to 45 minutes', numbers[1].props.value === '45');
   check('the token threshold defaults to 150 million', numbers[2].props.value === '150');
@@ -725,9 +726,23 @@ await scenarioAsync('a long turn is nudged, then disappears with its turn', asyn
     tree,
   );
   check(
-    'the copy reports the elapsed and stop times',
-    h.texts(tree).some((text) => text.startsWith('task.body')),
+    'the copy reports elapsed time without a stop countdown while auto-stop is off',
+    h.texts(tree).some((text) => text.startsWith('task.bodyNoAutoStop')),
     h.texts(tree),
+  );
+  const autoStopBox = () =>
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'checkbox')[3];
+  autoStopBox().props.onChange({ target: { checked: true } });
+  check(
+    'turning auto-stop on shows the elapsed and stop times',
+    h.texts(notice({ sessionId: 's1' })).some((text) => text.startsWith('task.body|')),
+    h.texts(notice({ sessionId: 's1' })),
+  );
+  autoStopBox().props.onChange({ target: { checked: false } });
+  check(
+    'turning auto-stop off returns to the reminder-only copy',
+    h.texts(notice({ sessionId: 's1' })).some((text) => text.startsWith('task.bodyNoAutoStop')),
+    h.texts(notice({ sessionId: 's1' })),
   );
   h.buttons(tree)[0].props.onClick();
   check('acknowledging hides it for this turn', notice({ sessionId: 's1' }) === null);
@@ -784,6 +799,7 @@ await scenarioAsync('an older host settings snapshot never reverts a newer local
       tokenAlertEnabled: true,
       tokenAlertMillion: 200,
       taskWatchEnabled: true,
+      taskAutoStopEnabled: true,
       taskWarnMinutes: 30,
       taskStopMinutes: 45,
     },
@@ -803,6 +819,11 @@ await scenarioAsync('an older host settings snapshot never reverts a newer local
     limitField().props.value === '30',
     limitField().props.value,
   );
+  check(
+    'the newer local auto-stop choice survives the older host snapshot',
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'checkbox')[3].props.checked ===
+      false,
+  );
 });
 
 await scenarioAsync('a newer host settings snapshot is adopted', async () => {
@@ -816,6 +837,7 @@ await scenarioAsync('a newer host settings snapshot is adopted', async () => {
       tokenAlertEnabled: true,
       tokenAlertMillion: 200,
       taskWatchEnabled: true,
+      taskAutoStopEnabled: true,
       taskWarnMinutes: 30,
       taskStopMinutes: 45,
     },
@@ -834,6 +856,11 @@ await scenarioAsync('a newer host settings snapshot is adopted', async () => {
     'the host limit replaces the older local one',
     limitField().props.value === '300',
     limitField().props.value,
+  );
+  check(
+    'the host auto-stop choice replaces the older local one',
+    inputsOf(settingsPage()).filter((field) => field.props.type === 'checkbox')[3].props.checked ===
+      true,
   );
 });
 

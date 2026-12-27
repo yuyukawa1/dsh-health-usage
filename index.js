@@ -203,8 +203,9 @@ export function normalizeUsageState(payload) {
         TOKEN_ALERT_MIN_MILLION,
         TOKEN_ALERT_MAX_MILLION,
       ) ?? 150,
-      /* A single turn that runs too long is reminded, then stopped. */
+      /* A single turn that runs too long is reminded; stopping it is opt-in. */
       taskWatchEnabled: toBool(settings.taskWatchEnabled),
+      taskAutoStopEnabled: toBool(settings.taskAutoStopEnabled, false),
       taskWarnMinutes,
       taskStopMinutes,
     },
@@ -263,7 +264,7 @@ export function mergeUsageState(existing, incoming) {
 export function apply(ctx) {
   /* Started turns, per session: { startedAt }. Live-only, kept in memory — the
      client shows the countdown from this, and the ticker stops a turn that
-     outlives the configured window. */
+     outlives the configured window when the user opted in. */
   const startedTurns = new Map()
 
   function taskSettings() {
@@ -333,13 +334,15 @@ export function apply(ctx) {
   function watchTurns() {
     if (startedTurns.size === 0) return
     const settings = taskSettings()
-    if (settings !== null && settings.taskWatchEnabled === false) {
+    if (settings === null) return
+    if (settings.taskWatchEnabled === false) {
       /* Nothing is watched while the switch is off, so drop the entries instead
          of accumulating one per turn forever. */
       startedTurns.clear()
       return
     }
-    const stopMinutes = settings?.taskStopMinutes ?? TASK_WATCH_DEFAULT_STOP_MINUTES
+    if (settings.taskAutoStopEnabled !== true) return
+    const stopMinutes = settings.taskStopMinutes ?? TASK_WATCH_DEFAULT_STOP_MINUTES
     const now = Date.now()
     for (const [sessionId, entry] of Array.from(startedTurns)) {
       if (now - entry.startedAt < stopMinutes * 60 * 1000) continue

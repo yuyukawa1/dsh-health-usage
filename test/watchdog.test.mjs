@@ -61,10 +61,6 @@ try {
   assert.equal(typeof tick, 'function');
 
   sessionHandler({ header: { id: 'sess-1', origin: 'main' } }, { type: 'turn/start' });
-  now += 11 * 60 * 1000;
-
-  // First tick: the agent lookup misses transiently.
-  tick();
   const cancelled = [];
   agents.set('sess-1', {
     status: 'running',
@@ -72,11 +68,44 @@ try {
       cancelled.push('sess-1');
     },
   });
-  tick();
-  assert.deepEqual(cancelled, ['sess-1'], 'agent 暂时查不到后，再次出现仍应被自动停止');
+  now += 11 * 60 * 1000;
 
+  // Auto-stop is off by default: a timed-out turn is only reminded by the client.
+  tick();
+  assert.deepEqual(cancelled, [], '自动停止默认关闭时不应取消超时的轮次');
+
+  fs.writeFileSync(
+    path.join(stateDir, 'state.json'),
+    JSON.stringify({
+      day,
+      usedSec: 0,
+      settings: {
+        timerEnabled: true,
+        taskWatchEnabled: true,
+        taskAutoStopEnabled: true,
+        taskWarnMinutes: 5,
+        taskStopMinutes: 10,
+      },
+    }),
+  );
+  tick();
+  assert.deepEqual(cancelled, ['sess-1'], '开启自动停止后超时的轮次应被取消');
   tick();
   assert.deepEqual(cancelled, ['sess-1'], '停止后不应重复取消');
+
+  sessionHandler({ header: { id: 'sess-2', origin: 'main' } }, { type: 'turn/start' });
+  now += 11 * 60 * 1000;
+
+  // First tick: the agent lookup misses transiently.
+  tick();
+  agents.set('sess-2', {
+    status: 'running',
+    cancel() {
+      cancelled.push('sess-2');
+    },
+  });
+  tick();
+  assert.deepEqual(cancelled, ['sess-1', 'sess-2'], 'agent 暂时查不到后，再次出现仍应被自动停止');
   console.log('all checks passed');
 } finally {
   Date.now = realNow;

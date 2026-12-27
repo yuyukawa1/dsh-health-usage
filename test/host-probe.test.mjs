@@ -106,11 +106,30 @@ check(
       .tokenAlertEnabled === false,
 );
 check(
-  'long-turn protection defaults to on at 30/60 minutes',
+  'long-turn reminders default to on at 30 minutes with auto-stop off at 60',
   defaults.settings.taskWatchEnabled === true &&
+    defaults.settings.taskAutoStopEnabled === false &&
     defaults.settings.taskWarnMinutes === 30 &&
     defaults.settings.taskStopMinutes === 60,
   defaults.settings,
+);
+check(
+  'automatic stopping is an explicit opt-in',
+  normalizeUsageState({
+    day: '2026-11-16',
+    usedSec: 0,
+    settings: { taskAutoStopEnabled: true },
+  }).settings.taskAutoStopEnabled === true &&
+    normalizeUsageState({
+      day: '2026-11-16',
+      usedSec: 0,
+      settings: { taskAutoStopEnabled: 'true' },
+    }).settings.taskAutoStopEnabled === true &&
+    normalizeUsageState({
+      day: '2026-11-16',
+      usedSec: 0,
+      settings: { taskAutoStopEnabled: 'no' },
+    }).settings.taskAutoStopEnabled === false,
 );
 const taskClamped = normalizeUsageState({
   day: '2026-11-16',
@@ -158,6 +177,7 @@ check(
         tokenAlertEnabled: true,
         tokenAlertMillion: 100,
         taskWatchEnabled: true,
+        taskAutoStopEnabled: false,
         taskWarnMinutes: 30,
         taskStopMinutes: 45,
       },
@@ -175,12 +195,27 @@ check(
         tokenAlertEnabled: true,
         tokenAlertMillion: 100,
         taskWatchEnabled: false,
+        taskAutoStopEnabled: true,
         taskWarnMinutes: 60,
         taskStopMinutes: 90,
       },
       settingsChangedAt: 3000,
     },
-  ).settings.taskWarnMinutes === 60,
+  ).settings.taskWarnMinutes === 60 &&
+    mergeUsageState(
+      {
+        day: '2026-11-16',
+        usedSec: 1,
+        settings: { taskAutoStopEnabled: false },
+        settingsChangedAt: 2000,
+      },
+      {
+        day: '2026-11-16',
+        usedSec: 2,
+        settings: { taskAutoStopEnabled: true },
+        settingsChangedAt: 3000,
+      },
+    ).settings.taskAutoStopEnabled === true,
 );
 check(
   'merge keeps the newest token settings',

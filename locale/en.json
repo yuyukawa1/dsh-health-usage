@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Healthy usage breaks",
-    "description": "Tracks your daily time in DSH and keeps today's total in the session header; nudges you at the configured interval before the limit and every 20 minutes after it, reminding you to get up and rest; also nudges you above the composer each time one session's token usage gains another step (150M by default); and warns when a single turn runs too long, stopping it automatically at the configured stop time (60 minutes by default)."
+    "description": "Tracks your daily time in DSH and keeps today's total in the session header; nudges you at the configured interval before the limit and every 20 minutes after it, reminding you to get up and rest; also nudges you above the composer each time one session's token usage gains another step (150M by default); and warns when a single turn runs too long. Automatic stopping is off by default and can be enabled in settings."
   }
 }
