@@ -1,7 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.12.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.13.0-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
@@ -43,7 +43,7 @@
 - **每日累计**：按本机本地日期计数，每天 0 点自动归零，不把昨天的时长带入今天。
 - **M3 设置页**：采用 Material 3 分组圆角卡片、开关与描边数字输入框；检测到 Material 3 皮肤的 `--m3-*` 变量时自动沿用动态配色，未启用时回退到 DSH 主题色。
 - **顶部常驻**：在会话标题栏右侧显示「今日 2 小时 15 分钟」与环形进度。进度环按已用比例显示红黄绿三色：低于上限 80% 为绿色，80%–120% 为黄色，超过上限 120% 后为红色；达到上限时文案切换为「该休息」。深色主题下使用同一组色相的高亮变体。
-- **近 7 天柱状图**：鼠标悬浮或键盘聚焦标题栏胶囊时，弹出卡片以柱状图展示最近 7 天的每日使用时长与 7 天合计；柱子沿用进度环的三色档位（低于上限 80% 绿色、80%–120% 黄色、超过 120% 红色），今日柱高亮；历史时长每天自动归档，保留最近 30 天，并随 Host 状态持久化。
+- **近 21 天分页柱状图**：鼠标悬浮或键盘聚焦标题栏胶囊时，弹出卡片以柱状图展示最近 21 天的每日使用时长与 21 天合计。每页显示 7 天，共 3 页：第 1 页为今天至 6 天前，第 2 页为 7–13 天前，第 3 页为 14–20 天前，每页按从旧到新排列。卡片最底部一行在左、右两侧各放一个翻页按钮（左侧「‹」翻到更早 7 天，右侧「›」翻到较近 7 天），当前页码与总页数「第 x / 3 页」居中显示在两按钮之间，不显示日期区间；胶囊聚焦时也可用键盘 ← / → 翻页。卡片可接收鼠标点击，指针从胶囊移入卡片时保持当前页，离开后收起并回到第 1 页。柱子沿用进度环的三色档位（低于上限 80% 绿色、80%–120% 黄色、超过 120% 红色），今日柱高亮，柱高按 21 天中最大值统一比例；历史时长每天自动归档，保留最近 30 天，并随 Host 状态持久化。
 - **休息提醒**：达到每日上限之前，每累计使用满设定间隔（默认 45 分钟）提醒一次；达到上限（默认 2 小时）后改为每 20 分钟提醒一次。提醒卡片出现在界面顶部，可以选择：
   - 「知道了」：关闭当前这一档，到下一个提醒节点（按设定间隔 / 超限后每 20 分钟）再次出现；
   - 「今天不再提醒」：今天剩余时间不再弹出，明天重新开始。
@@ -95,7 +95,7 @@
 
 ## 数据与权限
 
-- **Host 状态**：`<profile>/data/dsh-health-usage/state.json`，包含当天的日期、已用秒数、最近 30 天的每日历史时长、已确认的提醒档位、是否「今天不再提醒」，以及上述设置项与设置时间戳。写入采用临时文件 + 原子重命名。
+- **Host 状态**：`<profile>/data/dsh-health-usage/state.json`，包含当天的日期、已用秒数、最近 30 天的每日历史时长（供最近 21 天的分页柱状图使用）、已确认的提醒档位、是否「今天不再提醒」，以及上述设置项与设置时间戳。写入采用临时文件 + 原子重命名。
 - **浏览器本地存储**（按 origin 隔离）：
   - `@local/dsh-health-usage/state/v1`：本地计时缓存；
   - `@local/dsh-health-usage/settings/v2`：设置缓存与设置时间戳；
@@ -190,7 +190,7 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## 变更记录
 
-当前版本为 0.12.1；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 0.13.0；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 许可证
 
@@ -206,4 +206,4 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## Abstract (English)
 
-A publicly shared, personal-use third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. **It is provided as-is and is not a maintained project:** the author makes no commitment to support, updates, compatibility, security response, or replies to feedback, and does not accept issues, feature suggestions, or pull requests. Others may use, modify, or fork it under the MIT License at their own risk. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. It is only a personal timer and reminder, not medical or safety equipment; do not rely on its reminders or optional auto-stop for health, safety, or critical tasks. It was developed and tested by a non-professional author with the assistance of DeepSeek Harness (DSH); it is not an official DSH/DeepSeek project and has not undergone professional audit or certification. Provided "AS IS" under the MIT License, without warranties of any kind; not affiliated with, sponsored by, or endorsed by DeepSeek or any other trademark owner.
+A publicly shared, personal-use third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. Its hover card presents a 21-day usage history as three seven-day pages with a 21-day total and a bottom row holding an older arrow on the left, a newer arrow on the right, and a page counter centered between them (no date-range caption); the pill also supports ArrowLeft/ArrowRight while focused. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. **It is provided as-is and is not a maintained project:** the author makes no commitment to support, updates, compatibility, security response, or replies to feedback, and does not accept issues, feature suggestions, or pull requests. Others may use, modify, or fork it under the MIT License at their own risk. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. It is only a personal timer and reminder, not medical or safety equipment; do not rely on its reminders or optional auto-stop for health, safety, or critical tasks. It was developed and tested by a non-professional author with the assistance of DeepSeek Harness (DSH); it is not an official DSH/DeepSeek project and has not undergone professional audit or certification. Provided "AS IS" under the MIT License, without warranties of any kind; not affiliated with, sponsored by, or endorsed by DeepSeek or any other trademark owner.

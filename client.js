@@ -92,10 +92,14 @@ window.__ModuleLoader__.load({
     /* Keep counting only while there was input in the last three minutes: an
        open-but-abandoned window must not inflate the daily total. */
     const IDLE_MS = 3 * 60 * 1000;
-    /* The hover chart shows a week; the stored history keeps a month so the
-       Host file stays small while older days remain available. */
-    const HISTORY_CHART_DAYS = 7;
+    /* The hover chart covers three weeks as three seven-day pages; the stored
+       history keeps a month so all pages stay available and the Host file
+       stays small. */
+    const HISTORY_PAGE_DAYS = 7;
+    const HISTORY_CHART_PAGES = 3;
+    const HISTORY_CHART_DAYS = HISTORY_PAGE_DAYS * HISTORY_CHART_PAGES;
     const HISTORY_KEEP_DAYS = 30;
+    const TIP_HIDE_DELAY_MS = 250;
 
     const CSS = `
       .dhu-pill {
@@ -180,7 +184,7 @@ window.__ModuleLoader__.load({
         font-size: 12px;
         line-height: 1.4;
         font-variant-numeric: tabular-nums;
-        pointer-events: none;
+        pointer-events: auto;
         user-select: none;
         -webkit-backdrop-filter: blur(18px) saturate(150%);
         backdrop-filter: blur(18px) saturate(150%);
@@ -273,10 +277,55 @@ window.__ModuleLoader__.load({
         color: var(--dsw-alias-label-caption);
         white-space: nowrap;
       }
+      .dhu-tip-pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--dsw-alias-border-l1);
+      }
+      .dhu-page-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        flex: none;
+        padding: 0;
+        border: 1px solid var(--dsw-alias-border-l1);
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+        color: var(--dsw-alias-label-primary);
+        font: inherit;
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+        transition: background-color 0.12s ease, opacity 0.12s ease;
+      }
+      .dhu-page-btn:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+      }
+      .dhu-page-btn:focus-visible {
+        outline: 2px solid var(--dsw-alias-brand-primary);
+        outline-offset: 2px;
+      }
+      .dhu-page-btn:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      .dhu-tip-page {
+        flex: 1 1 auto;
+        text-align: center;
+        font-size: 10.5px;
+        line-height: 14px;
+        color: var(--dsw-alias-label-secondary);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
       .dhu-tip-foot {
         margin-top: 8px;
-        padding-top: 7px;
-        border-top: 1px solid var(--dsw-alias-border-l1);
         color: var(--dsw-alias-label-caption);
         font-size: 10.5px;
         line-height: 1.4;
@@ -284,6 +333,7 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion: reduce) {
         .dhu-tip { animation: none; }
         .dhu-bar { transition: none; }
+        .dhu-page-btn { transition: none; }
       }
       .dhu-card {
         position: fixed;
@@ -683,9 +733,13 @@ window.__ModuleLoader__.load({
       'task.bodyNoAutoStop':
         '这一轮已持续 {elapsed}。如果快完成了可以等一等，否则现在手动停止更省事。',
       'task.ack': '知道了',
-      'tip.title': '最近 7 天使用时长',
+      'tip.title': '最近 21 天使用时长',
       'tip.total': '合计 {duration}',
       'tip.today': '今天',
+      'tip.page': '第 {page} / {pages} 页',
+      'tip.older': '查看更早 7 天',
+      'tip.newer': '查看较近 7 天',
+      'tip.chartAria': '第 {page} / {pages} 页柱状图',
       'tip.note': '只统计 DSH 前台活跃时长 · 数据仅存本机',
       'weekday.0': '日',
       'weekday.1': '一',
@@ -751,9 +805,13 @@ window.__ModuleLoader__.load({
       'task.bodyNoAutoStop':
         'This turn has run for {elapsed}. If it is nearly done, wait it out; otherwise stop it manually.',
       'task.ack': 'Got it',
-      'tip.title': 'Usage · last 7 days',
+      'tip.title': 'Usage · last 21 days',
       'tip.total': 'Total {duration}',
       'tip.today': 'Today',
+      'tip.page': 'Page {page} of {pages}',
+      'tip.older': 'Show the previous 7 days',
+      'tip.newer': 'Show the next 7 days',
+      'tip.chartAria': 'Usage bar chart, page {page} of {pages}',
       'tip.note': 'DSH foreground time only · stored on this machine',
       'weekday.0': 'Sun',
       'weekday.1': 'Mon',
@@ -1539,23 +1597,68 @@ window.__ModuleLoader__.load({
     /* One rect, shared by the header pill and the root-level tooltip: the header
        clips its own overflow, so the visible panel must live in shell.overlay. */
     function createTipStore() {
-      let rect = null;
+      let state = { rect: null, page: 0 };
+      let hideTimer = null;
       const listeners = new Set();
 
-      function publish(next) {
-        rect = next;
+      function publish() {
         for (const listener of Array.from(listeners)) listener();
       }
 
+      function cancelHide() {
+        if (hideTimer !== null) {
+          window.clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+      }
+
+      function setPage(next) {
+        const page = Math.min(HISTORY_CHART_PAGES - 1, Math.max(0, next));
+        if (state.rect === null || page === state.page) return;
+        state = { rect: state.rect, page };
+        publish();
+      }
+
       return {
-        getSnapshot: () => rect,
+        getSnapshot: () => state,
         show(target) {
-          if (target && typeof target.getBoundingClientRect === 'function') {
-            publish(target.getBoundingClientRect());
-          }
+          if (!target || typeof target.getBoundingClientRect !== 'function') return;
+          cancelHide();
+          const rect = target.getBoundingClientRect();
+          /* Moving between the pill and the interactive panel keeps the page
+             the user turned to; a fresh open starts at the newest week. */
+          const page = state.rect === null ? 0 : state.page;
+          if (state.rect === rect && state.page === page) return;
+          state = { rect, page };
+          publish();
+        },
+        /* The pointer or keyboard focus entered the panel: keep it open. */
+        keep() {
+          cancelHide();
+        },
+        /* A short grace period lets the pointer cross the gap between the pill
+           and the panel, whose left/right pager must be clickable. */
+        hideSoon() {
+          if (state.rect === null) return;
+          cancelHide();
+          hideTimer = window.setTimeout(() => {
+            hideTimer = null;
+            if (state.rect === null) return;
+            state = { rect: null, page: 0 };
+            publish();
+          }, TIP_HIDE_DELAY_MS);
         },
         hide() {
-          if (rect !== null) publish(null);
+          cancelHide();
+          if (state.rect === null && state.page === 0) return;
+          state = { rect: null, page: 0 };
+          publish();
+        },
+        pageOlder() {
+          setPage(state.page + 1);
+        },
+        pageNewer() {
+          setPage(state.page - 1);
         },
         subscribe(listener) {
           listeners.add(listener);
@@ -1782,9 +1885,25 @@ window.__ModuleLoader__.load({
               'aria-label': title,
               'aria-describedby': 'dhu-history-tip',
               onMouseEnter: (event) => tipStore.show(event.currentTarget),
-              onMouseLeave: () => tipStore.hide(),
+              onMouseLeave: () => tipStore.hideSoon(),
               onFocus: (event) => tipStore.show(event.currentTarget),
-              onBlur: () => tipStore.hide(),
+              onBlur: (event) => {
+                const next = event && event.relatedTarget;
+                const intoTip =
+                  next && typeof next.closest === 'function' && next.closest('.dhu-tip');
+                if (intoTip) tipStore.keep();
+                else tipStore.hideSoon();
+              },
+              onKeyDown: (event) => {
+                if (!event) return;
+                if (event.key === 'ArrowLeft') {
+                  if (typeof event.preventDefault === 'function') event.preventDefault();
+                  tipStore.pageOlder();
+                } else if (event.key === 'ArrowRight') {
+                  if (typeof event.preventDefault === 'function') event.preventDefault();
+                  tipStore.pageNewer();
+                }
+              },
             },
             h(
               'svg',
@@ -1822,32 +1941,40 @@ window.__ModuleLoader__.load({
 
         function UsageHistoryTip() {
           const settings = useStoreSnapshot(settingsStore);
-          const rect = useStoreSnapshot(tipStore);
+          const tip = useStoreSnapshot(tipStore);
           if (!settings.timerEnabled) return null;
-          return rect ? h(UsageHistoryTipPanel, { rect }) : null;
+          return tip.rect
+            ? h(UsageHistoryTipPanel, { rect: tip.rect, page: tip.page })
+            : null;
         }
 
-        function UsageHistoryTipPanel({ rect }) {
+        function UsageHistoryTipPanel({ rect, page }) {
           const snapshot = useStoreSnapshot(store);
           useLocaleRevision(locale);
           const t = locale.bind(NS);
           const today = todayKey();
-          const days = [];
+          const allDays = [];
           let totalSec = 0;
           let maxSec = 0;
           for (let offset = HISTORY_CHART_DAYS - 1; offset >= 0; offset -= 1) {
             const key = shiftDayKey(today, -offset);
             const rawSec = key === today ? snapshot.usedSec : Number(snapshot.history?.[key]);
             const sec = Number.isFinite(rawSec) ? Math.min(Math.max(0, rawSec), 24 * 3600) : 0;
-            days.push({ key, sec, isToday: key === today });
+            allDays.push({ key, sec, isToday: key === today });
             totalSec += sec;
             if (sec > maxSec) maxSec = sec;
           }
+          const pageIndex = Math.min(
+            HISTORY_CHART_PAGES - 1,
+            Math.max(0, Math.trunc(Number(page) || 0)),
+          );
+          const pageEnd = HISTORY_CHART_DAYS - pageIndex * HISTORY_PAGE_DAYS;
+          const days = allDays.slice(pageEnd - HISTORY_PAGE_DAYS, pageEnd);
           const scaleMax = Math.max(maxSec, 60);
           const limitSec =
             snapshot.limitSec > 0 ? snapshot.limitSec : settings.limitMinutes * 60;
           const width = 328;
-          const heightGuess = 228;
+          const heightGuess = 268;
           const margin = 12;
           const viewportWidth =
             typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
@@ -1872,6 +1999,21 @@ window.__ModuleLoader__.load({
               id: 'dhu-history-tip',
               role: 'tooltip',
               style: { left: left + 'px', top: top + 'px', width: width + 'px' },
+              onMouseEnter: () => tipStore.keep(),
+              onMouseLeave: () => tipStore.hideSoon(),
+              onFocus: () => tipStore.keep(),
+              onBlur: (event) => {
+                const next = event && event.relatedTarget;
+                const root = event && event.currentTarget;
+                if (next && root && typeof root.contains === 'function' && root.contains(next)) {
+                  return;
+                }
+                tipStore.hideSoon();
+              },
+              onMouseDown: (event) => {
+                /* Keep focus on the pill when a pager button is clicked. */
+                if (event && typeof event.preventDefault === 'function') event.preventDefault();
+              },
             },
             h(
               'div',
@@ -1885,7 +2027,14 @@ window.__ModuleLoader__.load({
             ),
             h(
               'div',
-              { className: 'dhu-tip-chart', role: 'img', 'aria-label': t('tip.title') },
+              {
+                className: 'dhu-tip-chart',
+                role: 'img',
+                'aria-label': t('tip.chartAria', {
+                  page: pageIndex + 1,
+                  pages: HISTORY_CHART_PAGES,
+                }),
+              },
               ...days.map((day) => {
                 const [year, month, date] = day.key.split('-').map(Number);
                 const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay();
@@ -1925,6 +2074,39 @@ window.__ModuleLoader__.load({
               }),
             ),
             h('div', { className: 'dhu-tip-foot' }, t('tip.note')),
+            h(
+              'div',
+              { className: 'dhu-tip-pager' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dhu-page-btn',
+                  'aria-label': t('tip.older'),
+                  title: t('tip.older'),
+                  disabled: pageIndex >= HISTORY_CHART_PAGES - 1,
+                  onClick: () => tipStore.pageOlder(),
+                },
+                '‹',
+              ),
+              h(
+                'span',
+                { className: 'dhu-tip-page', 'aria-live': 'polite' },
+                t('tip.page', { page: pageIndex + 1, pages: HISTORY_CHART_PAGES }),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dhu-page-btn',
+                  'aria-label': t('tip.newer'),
+                  title: t('tip.newer'),
+                  disabled: pageIndex <= 0,
+                  onClick: () => tipStore.pageNewer(),
+                },
+                '›',
+              ),
+            ),
           );
         }
 

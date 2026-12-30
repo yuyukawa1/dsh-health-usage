@@ -365,7 +365,7 @@ scenario('an old cached state moves its total into history on load', () => {
   check('history survives a reload for the tooltip', tip() !== null);
 });
 
-scenario('hovering the pill shows a seven-day bar chart', () => {
+scenario('hovering the pill shows the newest page of the 21-day bar chart', () => {
   const today = todayKey();
   const yesterday = shiftKey(today, -1);
   const twoDaysAgo = shiftKey(today, -2);
@@ -393,14 +393,206 @@ scenario('hovering the pill shows a seven-day bar chart', () => {
     for (const child of node.children ?? []) walk(child);
   };
   walk(panel);
-  check('the chart has seven day columns', columns.length === 7, columns.length);
+  check('the newest page has seven day columns', columns.length === 7, columns.length);
   const allTexts = h.texts(panel).join('|');
   check('the chart labels history values', allTexts.includes('1h30m') && allTexts.includes('1h'), allTexts);
   check('the last column is labelled today', allTexts.includes('tip.today') || allTexts.includes('今天'), allTexts);
-  check('the header shows the seven-day total', allTexts.includes('tip.total'), allTexts);
+  check('the header shows the 21-day total', allTexts.includes('tip.total'), allTexts);
 
+  const beforeLeave = h.clock.timeouts.length;
   pill().props.onMouseLeave();
-  check('leaving the pill hides the tooltip', tip() === null);
+  check('the tooltip stays briefly while the pointer can move into it', tip() !== null);
+  for (const timer of h.clock.timeouts.slice(beforeLeave)) if (timer) timer();
+  check('leaving the pill without entering the panel hides the tooltip', tip() === null);
+});
+
+scenario('the hover chart pages left and right across 21 days', () => {
+  const today = todayKey();
+  const history = {};
+  for (let daysAgo = 1; daysAgo <= 20; daysAgo += 1) {
+    history[shiftKey(today, -daysAgo)] = daysAgo * 300;
+  }
+  const h = makeHarness({ day: today, usedSec: 3600, dismissed: false, history });
+  const pill = h.component('conversation.session.header.utilities', 'health-usage');
+  const tip = h.component('shell.overlay', 'health-usage-history-tip');
+  const rect = { left: 400, top: 10, width: 100, height: 24, bottom: 34, right: 500 };
+  const show = () =>
+    pill().props.onMouseEnter({ currentTarget: { getBoundingClientRect: () => rect } });
+  const readPanel = () => {
+    const outer = tip();
+    return outer && typeof outer.type === 'function' ? outer.type(outer.props) : outer;
+  };
+  const columnsOf = (panel) => {
+    const columns = [];
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (
+        node.type === 'div' &&
+        typeof node.props?.className === 'string' &&
+        node.props.className.startsWith('dhu-bar-col')
+      ) {
+        columns.push(node);
+      }
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(panel);
+    return columns;
+  };
+  const totalOf = (panel) => {
+    const prefix = 'tip.total|';
+    const row = h.texts(panel).find((text) => typeof text === 'string' && text.startsWith(prefix));
+    return row ? JSON.parse(row.slice(prefix.length)).duration : '';
+  };
+  const expectedTotal = 'duration.hm|{"hours":18,"minutes":30}';
+  const hasPageLabel = (panel, page) => {
+    const expected = 'tip.page|{"page":' + page + ',"pages":3}';
+    return h.texts(panel).some((text) => text === expected);
+  };
+  const labelsOf = (panel) => h.texts(panel).join('|');
+
+  show();
+  let panel = readPanel();
+  let columns = columnsOf(panel);
+  let buttons = h.buttons(panel);
+  check(
+    'the first page shows the newest seven days oldest to newest',
+    columns.length === 7 &&
+      columns[0].props.key === shiftKey(today, -6) &&
+      columns[6].props.key === today,
+    columns.map((column) => column.props.key),
+  );
+  check('the first page is labelled 1 of 3 without a date range', hasPageLabel(panel, 1));
+  check('the header total covers all 21 days', totalOf(panel) === expectedTotal, totalOf(panel));
+  check(
+    'the pager has a left older button and a right newer button',
+    buttons.length === 2 &&
+      buttons[0].props['aria-label'] === 'tip.older' &&
+      buttons[1].props['aria-label'] === 'tip.newer',
+  );
+  check(
+    'the newest page disables only the newer arrow',
+    buttons[0].props.disabled === false && buttons[1].props.disabled === true,
+  );
+  const sectionOrder = panel.children.map((child) => child.props?.className);
+  check(
+    'the footer note and pager are the last two sections and the pager is at the very bottom',
+    sectionOrder.join('|') === 'dhu-tip-head|dhu-tip-chart|dhu-tip-foot|dhu-tip-pager',
+    sectionOrder,
+  );
+  const pager = panel.children[3];
+  check(
+    'the bottom row has the older arrow on the left, the centered page label, and the newer arrow on the right',
+    pager.children.length === 3 &&
+      pager.children[0].type === 'button' &&
+      pager.children[0].props['aria-label'] === 'tip.older' &&
+      pager.children[1].type === 'span' &&
+      pager.children[1].props.className === 'dhu-tip-page' &&
+      pager.children[2].type === 'button' &&
+      pager.children[2].props['aria-label'] === 'tip.newer',
+    pager.children.map((child) => child.props?.['aria-label'] ?? child.props?.className),
+  );
+  check(
+    'the centered page label shares the row width between the arrows',
+    source.includes('.dhu-tip-page {\n        flex: 1 1 auto;\n        text-align: center;'),
+  );
+  check(
+    'the page label shows only the page number and page count, with no date range',
+    h.texts(panel).some((text) => text === 'tip.page|{"page":1,"pages":3}') &&
+      !h.texts(panel).some((text) => typeof text === 'string' && text.includes(' – ')),
+    h.texts(panel).filter((text) => typeof text === 'string' && text.startsWith('tip.page')),
+  );
+
+  buttons[0].props.onClick();
+  panel = readPanel();
+  columns = columnsOf(panel);
+  buttons = h.buttons(panel);
+  check(
+    'the left arrow shows days 7 through 13 ago',
+    columns.length === 7 &&
+      columns[0].props.key === shiftKey(today, -13) &&
+      columns[6].props.key === shiftKey(today, -7),
+    columns.map((column) => column.props.key),
+  );
+  check('the second page is labelled 2 of 3 without a date range', hasPageLabel(panel, 2));
+  check('the middle page shows that week values', labelsOf(panel).includes('35m'));
+  check('both arrows are enabled on the middle page', buttons[0].props.disabled === false && buttons[1].props.disabled === false);
+  check('the header total stays the 21-day total on page 2', totalOf(panel) === expectedTotal, totalOf(panel));
+
+  buttons[0].props.onClick();
+  panel = readPanel();
+  columns = columnsOf(panel);
+  buttons = h.buttons(panel);
+  check(
+    'the left arrow again shows days 14 through 20 ago',
+    columns.length === 7 &&
+      columns[0].props.key === shiftKey(today, -20) &&
+      columns[6].props.key === shiftKey(today, -14),
+    columns.map((column) => column.props.key),
+  );
+  check('the oldest page is labelled 3 of 3 without a date range', hasPageLabel(panel, 3));
+  check('the oldest page shows its oldest day value', labelsOf(panel).includes('1h40m'));
+  check('the oldest page disables only the older arrow', buttons[0].props.disabled === true && buttons[1].props.disabled === false);
+
+  buttons[1].props.onClick();
+  panel = readPanel();
+  columns = columnsOf(panel);
+  buttons = h.buttons(panel);
+  check('the right arrow returns to the middle page', hasPageLabel(panel, 2, shiftKey(today, -13), shiftKey(today, -7)));
+  buttons[1].props.onClick();
+  panel = readPanel();
+  columns = columnsOf(panel);
+  check(
+    'the right arrow returns to the newest page',
+    columns[0].props.key === shiftKey(today, -6) && columns[6].props.key === today,
+    columns.map((column) => column.props.key),
+  );
+
+  let prevented = 0;
+  pill().props.onKeyDown({ key: 'ArrowLeft', preventDefault() { prevented += 1; } });
+  panel = readPanel();
+  columns = columnsOf(panel);
+  check(
+    'ArrowLeft on the pill turns to older days',
+    prevented === 1 &&
+      hasPageLabel(panel, 2, shiftKey(today, -13), shiftKey(today, -7)) &&
+      columns[0].props.key === shiftKey(today, -13) &&
+      columns[6].props.key === shiftKey(today, -7),
+  );
+  pill().props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
+  panel = readPanel();
+  columns = columnsOf(panel);
+  check('ArrowRight on the pill returns to newer days', columns[6].props.key === today);
+
+  buttons = h.buttons(panel);
+  buttons[0].props.onClick();
+  panel = readPanel();
+  check('page 2 is open before moving the pointer into the panel', hasPageLabel(panel, 2, shiftKey(today, -13), shiftKey(today, -7)));
+  const beforePillLeave = h.clock.timeouts.length;
+  pill().props.onMouseLeave();
+  check('leaving the pill starts a short grace period instead of closing instantly', readPanel() !== null);
+  panel.props.onMouseEnter();
+  for (const timer of h.clock.timeouts.slice(beforePillLeave)) if (timer) timer();
+  panel = readPanel();
+  check(
+    'entering the panel cancels the hide and keeps the current page',
+    panel !== null && hasPageLabel(panel, 2, shiftKey(today, -13), shiftKey(today, -7)),
+  );
+
+  const beforeTipLeave = h.clock.timeouts.length;
+  panel.props.onMouseLeave();
+  check('the panel stays open during its leave grace period', readPanel() !== null);
+  for (const timer of h.clock.timeouts.slice(beforeTipLeave)) if (timer) timer();
+  check('leaving the panel hides it after the grace period', tip() === null);
+
+  show();
+  panel = readPanel();
+  columns = columnsOf(panel);
+  check(
+    'opening again starts on the newest page',
+    hasPageLabel(panel, 1, shiftKey(today, -6), today) &&
+      columns[0].props.key === shiftKey(today, -6) &&
+      columns[6].props.key === today,
+  );
 });
 
 scenario('each bar uses the ring traffic-light scale against the daily limit', () => {

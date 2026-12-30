@@ -320,6 +320,25 @@ check(
     historyState.history['2026-11-14'] === 1800,
   historyState.history,
 );
+check(
+  'history keeps a full 30-day window so every day in the 21-day pager survives',
+  (() => {
+    const historyWindow = {};
+    for (let daysAgo = 1; daysAgo <= 40; daysAgo += 1) {
+      const date = new Date(Date.UTC(2026, 10, 16 - daysAgo));
+      historyWindow[date.toISOString().slice(0, 10)] = daysAgo * 60;
+    }
+    const kept = normalizeUsageState({ day: '2026-11-16', usedSec: 60, history: historyWindow }).history;
+    return (
+      Object.keys(kept).length === 30 &&
+      kept['2026-11-15'] === 60 &&
+      kept['2026-10-28'] === 19 * 60 &&
+      kept['2026-10-17'] === 30 * 60 &&
+      kept['2026-10-16'] === undefined &&
+      kept['2026-11-16'] === undefined
+    );
+  })(),
+);
 const mergedHistory = mergeUsageState(
   historyState,
   normalizeUsageState({
