@@ -2,7 +2,8 @@ name: test
 
 on:
   push:
-  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -19,3 +20,6 @@ jobs:
 
       - name: Client logic (usage timer + reminders)
         run: node test/client-logic.test.mjs
+
+      - name: Host long-turn watchdog
+        run: node test/watchdog.test.mjs

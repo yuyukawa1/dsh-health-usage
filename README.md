@@ -5,7 +5,17 @@
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
-一个 DeepSeek Harness（DSH）Web UI 插件，用于统计每天在 DSH 前台的活跃使用时长，并在达到每日上限时提醒休息；同时提供会话级 token 用量提醒与单轮任务超时提醒，并可选择自动停止超时任务（默认关闭）。每日上限、上限前的提醒间隔、token 提醒阈值、单轮任务提醒与自动停止时间都可以在「设置 → 健康使用」中调整。设置页采用 Material 3 风格的分组卡片、开关与描边输入框，安装 Material 3 皮肤时自动沿用其动态配色。
+> [!IMPORTANT]
+> **个人自用工具，按现状公开，不维护、不接受建议或贡献。**
+>
+> 本项目是作者为满足自己的日常使用而编写的 DSH 插件，现在仅把源码公开供参考。它不是面向公众的产品，也不是作者打算持续维护的开源项目。
+>
+> - **不维护、不提供支持**：不承诺后续更新、缺陷修复、功能增强、兼容适配、安全响应或任何形式的支持；不保证任何版本在特定 DSH、操作系统或浏览器上可用。
+> - **不接收反馈与贡献**：不接受 issue、bug 报告、功能建议、PR、讨论、赞助或合作邀请；请勿把本项目当作维护中的项目提交反馈，也不要期待作者回复、评审或合并。
+> - **可自行处理**：需要修复或新功能请自行阅读、修改源码或 fork，并自行承担结果；作者没有回复、合并或回传改动的义务。
+> - **许可证**：仓库按 [MIT 许可证](./LICENSE) 公开，允许依许可证使用、复制、修改、分发和再许可；本节声明不限制、不改变许可证赋予你的权利。
+
+一个作者自用、按现状公开的 DeepSeek Harness（DSH）Web UI 插件，用于统计每天在 DSH 前台的活跃使用时长，并在达到每日上限时提醒休息；同时提供会话级 token 用量提醒与单轮任务超时提醒，并可选择自动停止超时任务（默认关闭）。每日上限、上限前的提醒间隔、token 提醒阈值、单轮任务提醒与自动停止时间都可以在「设置 → 健康使用」中调整。设置页采用 Material 3 风格的分组卡片、开关与描边输入框，安装 Material 3 皮肤时自动沿用其动态配色。
 
 ## 项目简介
 
@@ -47,7 +57,7 @@
 
 ## 安装
 
-1. 通过 `plugin_manager` 的 `install_bundle` 安装本目录（或安装已发布的 bundle）。
+1. 通过 `plugin_manager` 的 `install_bundle` 安装本目录（作者没有发布到 npm 或插件市场的计划；第三方自行分发的版本与作者无关，也不提供安装支持）。
 2. 刷新一次 DSH 页面，使 Client 模块与样式注册生效。
 3. 在「设置 → 健康使用」中按需调整开关与数值。
 
@@ -110,29 +120,27 @@
 - **单轮任务未提醒或未自动停止**：确认「单轮任务超时提醒」已开启；若需要自动停止，确认「自动停止超时任务」开关也已打开。`activeTasks` 只保存在 Host 内存，DSH 重启后会丢失，页面需等待下一次轮询（约 60 秒）或重新打开后刷新显示。
 - **数据未按预期同步**：同一浏览器的多个标签页最多约 1 分钟对齐；token 提醒的「知道了」与「本会话不再提醒」只保存在当前浏览器，清除站点数据后会重置。
 
-## 安全披露
+## 安全问题与支持
 
-请勿在公开 issue 中披露安全问题。请通过 GitHub Security Advisory 私下报告：
+本项目不提供安全响应、漏洞修复、公告或奖励。作者不接收安全报告，也不承诺任何处理时限或结果；请不要把任何问题或建议发给作者并期待回复。若你不放心，请自行审查源码、停用插件，或在遵守 MIT 许可证的前提下自行修复。详细说明见 [SECURITY.md](./SECURITY.md)。
 
-<https://github.com/yuyukawa1/dsh-health-usage/security/advisories/new>
+## 免责声明与使用风险
 
-报告时请说明受影响版本、复现步骤与影响范围。详细流程见 [SECURITY.md](./SECURITY.md)。
-
-## 免责声明
-
-1. **按现状提供**：本软件按「现状」（AS IS）提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权及无错误运行。
-2. **责任限制**：在适用法律允许的最大范围内，作者不对使用或无法使用本软件所造成的任何直接、间接、附带、特殊或后果性损失承担责任，包括数据丢失、服务中断、账号受限或第三方费用。
-3. **合规责任**：使用者需自行确保使用行为符合所在平台的服务条款与当地法律；涉及自动化发送、删除、重启或停止类操作时，相关风险由使用者自行承担。本插件唯一的自动化操作是在用户开启自动停止后按配置停止已超时的单轮任务。
-4. **不额外限制许可证权利**：本节免责声明不限制、也不改变 [MIT 许可证](./LICENSE) 赋予你的任何权利；如与许可证条款冲突，以许可证为准。
-5. **权利主张**：若你认为本项目包含你享有权利的代码或内容，请通过 GitHub Issues 联系，核实后将移除、改写或补充署名。
+1. **按现状提供**：本软件按「现状」（AS IS）和「现有」（AS AVAILABLE）状态提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权、准确性、无错误、不中断或适合特定 DSH 版本的担保。完整担保与责任条款以 [MIT 许可证](./LICENSE) 为准。
+2. **责任限制**：在适用法律允许的最大范围内，作者不对使用或无法使用本软件造成的任何直接、间接、附带、特殊、惩罚性或后果性损失承担责任，包括但不限于数据丢失、工作中断、设备或健康损害、账号受限、第三方费用及利润损失。本条不排除或限制依法不得排除或限制的责任。
+3. **不是医疗或安全设备**：这是一款个人计时与提醒工具，不是医疗器械、健康监测设备，也不提供医疗、健康、法律或安全建议。计时、休息提醒、token 提醒可能因 DSH 更新、浏览器节流、系统休眠、时钟调整或缺陷而延迟、误报或失效；请勿把本插件作为健康管理、工作安全或关键任务的唯一依靠。
+4. **自动停止的任务风险**：自动停止默认关闭。开启后，Host 仅按配置尝试停止已超时的当前单轮任务，可能中断正在生成的内容或工具调用，也可能因宿主变更、事件丢失或计时偏差而提前、延迟或未能停止。重要任务请自行手动停止并保存进度，作者不承担因提醒或停止造成的任何损失。
+5. **合规责任**：使用者应自行确保安装、使用和分发行为符合适用法律、DSH 平台规则、你的组织政策及所在地区要求。本插件只读写你的本地 DSH profile 数据，不提供合规认证；你需自行评估是否适合你的场景。
+6. **不额外限制许可证权利**：本节不限制、也不改变 [MIT 许可证](./LICENSE) 赋予你的权利；如本免责声明与许可证条款冲突，以许可证条款为准。
+7. **权利通知**：如你善意认为本项目包含侵犯你合法权利的内容，可通过 GitHub 平台提供的正式渠道联系版权人；本声明不承诺特定的删除、署名、回复或处理时限，法律强制规定的除外。
 
 ## 商标与非关联声明
 
-DeepSeek Harness、DeepSeek、Node.js 及其他名称、标识为其各自权利人的商标或注册商标。本项目为独立第三方项目，与上述权利人无隶属、合作或背书关系；文中提及仅用于说明兼容性或使用场景，不构成任何形式的授权、认可或关联声明。本项目不授予任何商标、品牌或标识的使用许可。
+DeepSeek Harness、DeepSeek、Node.js、GitHub、Microsoft 等及其他名称、标识为其各自权利人的商标、注册商标、服务标识或商号。本项目为作者个人的独立第三方项目，与上述权利人无隶属、合作、赞助或背书关系，也未声称获得其审核、认证或许可；文中提及仅用于客观说明兼容性或使用场景，不构成对其商标权的使用许可。本项目不授予任何第三方商标、品牌或标识的使用许可。
 
 ## 相关项目
 
-API 峰谷胶囊、悬停提示卡与法定节假日同步已拆分为独立插件 [`@yuyukawa1/dsh-peak-scheduler`](https://github.com/yuyukawa1/dsh-peak-scheduler)。两者可独立安装与启停；健康计时本身不依赖任何网络。
+作者另有一个独立的 `@yuyukawa1/dsh-peak-scheduler` 峰谷提示插件，不在本仓库范围内；其可用性、公开状态和维护政策以该仓库为准，作者同样不承诺维护。健康计时本身不依赖任何网络。
 
 ## 目录结构
 
@@ -148,15 +156,15 @@ README.md           项目说明
 CHANGELOG.md        版本变更记录
 LICENSE             许可证文本（MIT）
 NOTICE              版权与第三方代码说明
-SECURITY.md         安全披露流程
-CONTRIBUTING.md     贡献指南
-.github/            CI（Host 与 Client 两套测试）与 issue / PR 模板
+SECURITY.md         安全与支持说明（不提供响应或修复）
+CONTRIBUTING.md     贡献与反馈政策（不接收 issue、PR 或建议）
+.github/            CI 工作流（仅在作者 push 或手动触发时运行自检）
 test/               开发期冒烟测试（含单轮任务看门狗测试；不随包发布）
 ```
 
-## 本地检查
+## 本地检查（仅供自行审查或修改时参考）
 
-CI 在 push 与 pull request 时运行 Host 与 Client 两套测试。提交前建议在本地执行语法检查与全部测试（含单轮任务看门狗测试）：
+作者自用仓库的 CI 仅在自己的 `main` 分支 push 或手动触发时运行 Host、Client 与单轮任务看门狗三组自检；这不是对贡献者的邀请，也不构成持续维护或兼容承诺。若你 fork 后自行修改，可参考以下命令在 Node.js 20+ 上自检，作者不提供运行支持：
 
 ```bash
 node --check index.js
@@ -172,9 +180,9 @@ node test/watchdog.test.mjs
 ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.test.mjs
 ```
 
-## 贡献
+## 贡献与反馈
 
-提交 PR 前请先运行上文检查，说明改动动机与影响面；不要提交密钥、个人数据或机器绝对路径。变更记录见 [CHANGELOG.md](./CHANGELOG.md)，版本号遵循语义化版本。详细约定见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+**不接受外部贡献或反馈。** 请勿提交 issue、bug 报告、功能建议、PR、讨论或合作邀请，也不要期待作者回复、评审、合并或转发给上游。需要改动请在遵守 [MIT 许可证](./LICENSE) 的前提下自行 fork 或另立维护版本，风险与结果自负。完整政策见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 变更记录
 
@@ -186,4 +194,4 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## Abstract (English)
 
-A third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. Provided "AS IS" under the MIT License; not affiliated with or endorsed by DeepSeek or any other trademark owner.
+A publicly shared, personal-use third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. **It is provided as-is and is not a maintained project:** the author makes no commitment to support, updates, compatibility, security response, or replies to feedback, and does not accept issues, feature suggestions, or pull requests. Others may use, modify, or fork it under the MIT License at their own risk. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. It is only a personal timer and reminder, not medical or safety equipment; do not rely on its reminders or optional auto-stop for health, safety, or critical tasks. Provided "AS IS" under the MIT License, without warranties of any kind; not affiliated with, sponsored by, or endorsed by DeepSeek or any other trademark owner.
