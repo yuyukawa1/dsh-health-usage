@@ -136,7 +136,7 @@
 
 ## 商标与非关联声明
 
-DeepSeek Harness、DeepSeek、Node.js、GitHub、Microsoft 等及其他名称、标识为其各自权利人的商标、注册商标、服务标识或商号。本项目为作者个人的独立第三方项目，与上述权利人无隶属、合作、赞助或背书关系，也未声称获得其审核、认证或许可；文中提及仅用于客观说明兼容性或使用场景，不构成对其商标权的使用许可。本项目不授予任何第三方商标、品牌或标识的使用许可。
+DeepSeek Harness、DeepSeek、Google、Material Design、Material 3、Node.js、GitHub、Microsoft 等及其他名称、标识为其各自权利人的商标、注册商标、服务标识或商号。本项目为作者个人的独立第三方项目，与上述权利人无隶属、合作、赞助或背书关系，也未声称获得其审核、认证或许可；文中提及仅用于客观说明兼容性或使用场景，不构成对其商标权的使用许可。本项目不授予任何第三方商标、品牌或标识的使用许可。
 
 ## 相关项目
 
@@ -191,6 +191,14 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 ## 许可证
 
 本项目以 [MIT 许可证](./LICENSE) 发布。Copyright (c) 2026 yuyukawa1。版权与第三方代码说明见 [NOTICE](./NOTICE)。
+
+## 代码来源与原创性
+
+- 本仓库的 JS/MJS 源文件、内联样式、测试、locale 与 `icon.svg` 是为本项目编写的原创内容，源文件带 MIT SPDX 标识，版权人为 yuyukawa1。本项目不接受外部投稿，也不包含从其他项目复制、抓取或反编译的代码。
+- 运行时仅加载 Node.js 内置模块与 DSH 宿主提供的 `react`，无第三方依赖、vendored 代码、压缩或混淆脚本，也不含第三方字体、图片或图标库；前端不发第三方网络请求。
+- “Material 3”仅用于描述界面风格与主题变量，不表示包含或获得 Google 的代码、字体、图标或背书；其他名称见上节商标声明。
+
+以上为作者自查后的声明，不构成对第三方权利的保证；完整说明见 [NOTICE](./NOTICE)。
 
 ## Abstract (English)
 

@@ -13,6 +13,16 @@ plugin extension interfaces (the `ctx` services, slots, localization,
 `session/event` events, and the injected Web server), which are used as APIs,
 not copied as source.
 
+Project code and assets
+-----------------------
+Unless a file says otherwise, the source files, tests, inline styles, locale
+files and icon.svg were authored or drawn for this project and are licensed
+under the MIT License. The client loads only React provided by the DSH host;
+the host loads only Node.js built-in modules. No third-party source code,
+fonts, images, icon sets, minified or obfuscated bundles are included.
+"Material 3" describes a visual style only; no Google code or assets are
+bundled.
+
 Runtime dependencies
 --------------------
 None. The published bundle has no npm runtime dependencies, and
@@ -20,7 +30,9 @@ None. The published bundle has no npm runtime dependencies, and
 
 Trademarks
 ----------
-DeepSeek Harness, DeepSeek, AstrBot, QQ, Windows, and other names or logos are
-trademarks or registered trademarks of their respective owners. This project is
-an independent third-party work and is not affiliated with, sponsored by, or
-endorsed by any of those owners. No trademark rights are granted.
+DeepSeek Harness, DeepSeek, Google, Material Design, Material 3, GitHub,
+Microsoft, Node.js, AstrBot, QQ, Windows, and other names or logos are
+trademarks, registered trademarks, service marks, or trade names of their
+respective owners. This project is an independent third-party work and is not
+affiliated with, sponsored by, or endorsed by any of those owners, and it claims
+no endorsement or certification from them. No trademark rights are granted.
