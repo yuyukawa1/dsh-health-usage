@@ -445,7 +445,7 @@ scenario('the hover chart pages left and right across 21 days', () => {
   };
   const expectedTotal = 'duration.hm|{"hours":18,"minutes":30}';
   const hasPageLabel = (panel, page) => {
-    const expected = 'tip.page|{"page":' + page + ',"pages":3}';
+    const expected = 'tip.scope · tip.page|{"page":' + page + ',"pages":3}';
     return h.texts(panel).some((text) => text === expected);
   };
   const labelsOf = (panel) => h.texts(panel).join('|');
@@ -461,7 +461,7 @@ scenario('the hover chart pages left and right across 21 days', () => {
       columns[6].props.key === today,
     columns.map((column) => column.props.key),
   );
-  check('the first page is labelled 1 of 3 without a date range', hasPageLabel(panel, 1));
+  check('the default newest page is labelled 3 of 3', hasPageLabel(panel, 3));
   check('the header total covers all 21 days', totalOf(panel) === expectedTotal, totalOf(panel));
   check(
     'the pager has a left older button and a right newer button',
@@ -475,11 +475,20 @@ scenario('the hover chart pages left and right across 21 days', () => {
   );
   const sectionOrder = panel.children.map((child) => child.props?.className);
   check(
-    'the footer note and pager are the last two sections and the pager is at the very bottom',
-    sectionOrder.join('|') === 'dhu-tip-head|dhu-tip-chart|dhu-tip-foot|dhu-tip-pager',
+    'the old title and separate footnote are gone, leaving the pager as the bottom section',
+    sectionOrder.join('|') === 'dhu-tip-head|dhu-tip-chart|dhu-tip-pager',
     sectionOrder,
   );
-  const pager = panel.children[3];
+  check(
+    'the header uses the local-only wording and the right side still carries the total',
+    panel.children[0].children[0].props.className === 'dhu-tip-title' &&
+      h.texts(panel.children[0].children[0]).includes('tip.local') &&
+      panel.children[0].children[1].props.className === 'dhu-tip-total' &&
+      !h.texts(panel).includes('tip.title') &&
+      !h.texts(panel).includes('tip.note'),
+    h.texts(panel.children[0]),
+  );
+  const pager = panel.children[2];
   check(
     'the bottom row has the older arrow on the left, the centered page label, and the newer arrow on the right',
     pager.children.length === 3 &&
@@ -496,10 +505,10 @@ scenario('the hover chart pages left and right across 21 days', () => {
     source.includes('.dhu-tip-page {\n        flex: 1 1 auto;\n        text-align: center;'),
   );
   check(
-    'the page label shows only the page number and page count, with no date range',
-    h.texts(panel).some((text) => text === 'tip.page|{"page":1,"pages":3}') &&
+    'the centered bottom text joins the remaining scope sentence with page 3 of 3 and has no date range',
+    h.texts(pager.children[1]).includes('tip.scope · tip.page|{"page":3,"pages":3}') &&
       !h.texts(panel).some((text) => typeof text === 'string' && text.includes(' – ')),
-    h.texts(panel).filter((text) => typeof text === 'string' && text.startsWith('tip.page')),
+    h.texts(pager.children[1]),
   );
 
   buttons[0].props.onClick();
@@ -513,7 +522,7 @@ scenario('the hover chart pages left and right across 21 days', () => {
       columns[6].props.key === shiftKey(today, -7),
     columns.map((column) => column.props.key),
   );
-  check('the second page is labelled 2 of 3 without a date range', hasPageLabel(panel, 2));
+  check('the middle page is labelled 2 of 3', hasPageLabel(panel, 2));
   check('the middle page shows that week values', labelsOf(panel).includes('35m'));
   check('both arrows are enabled on the middle page', buttons[0].props.disabled === false && buttons[1].props.disabled === false);
   check('the header total stays the 21-day total on page 2', totalOf(panel) === expectedTotal, totalOf(panel));
@@ -529,7 +538,7 @@ scenario('the hover chart pages left and right across 21 days', () => {
       columns[6].props.key === shiftKey(today, -14),
     columns.map((column) => column.props.key),
   );
-  check('the oldest page is labelled 3 of 3 without a date range', hasPageLabel(panel, 3));
+  check('the oldest page is labelled 1 of 3', hasPageLabel(panel, 1));
   check('the oldest page shows its oldest day value', labelsOf(panel).includes('1h40m'));
   check('the oldest page disables only the older arrow', buttons[0].props.disabled === true && buttons[1].props.disabled === false);
 
@@ -589,7 +598,7 @@ scenario('the hover chart pages left and right across 21 days', () => {
   columns = columnsOf(panel);
   check(
     'opening again starts on the newest page',
-    hasPageLabel(panel, 1, shiftKey(today, -6), today) &&
+    hasPageLabel(panel, 3, shiftKey(today, -6), today) &&
       columns[0].props.key === shiftKey(today, -6) &&
       columns[6].props.key === today,
   );

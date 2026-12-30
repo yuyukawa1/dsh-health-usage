@@ -324,12 +324,6 @@ window.__ModuleLoader__.load({
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
-      .dhu-tip-foot {
-        margin-top: 8px;
-        color: var(--dsw-alias-label-caption);
-        font-size: 10.5px;
-        line-height: 1.4;
-      }
       @media (prefers-reduced-motion: reduce) {
         .dhu-tip { animation: none; }
         .dhu-bar { transition: none; }
@@ -733,14 +727,14 @@ window.__ModuleLoader__.load({
       'task.bodyNoAutoStop':
         '这一轮已持续 {elapsed}。如果快完成了可以等一等，否则现在手动停止更省事。',
       'task.ack': '知道了',
-      'tip.title': '最近 21 天使用时长',
+      'tip.local': '数据仅存本机',
       'tip.total': '合计 {duration}',
       'tip.today': '今天',
+      'tip.scope': '只统计 DSH 前台活跃时长',
       'tip.page': '第 {page} / {pages} 页',
       'tip.older': '查看更早 7 天',
       'tip.newer': '查看较近 7 天',
       'tip.chartAria': '第 {page} / {pages} 页柱状图',
-      'tip.note': '只统计 DSH 前台活跃时长 · 数据仅存本机',
       'weekday.0': '日',
       'weekday.1': '一',
       'weekday.2': '二',
@@ -805,14 +799,14 @@ window.__ModuleLoader__.load({
       'task.bodyNoAutoStop':
         'This turn has run for {elapsed}. If it is nearly done, wait it out; otherwise stop it manually.',
       'task.ack': 'Got it',
-      'tip.title': 'Usage · last 21 days',
+      'tip.local': 'Stored on this machine only',
       'tip.total': 'Total {duration}',
       'tip.today': 'Today',
+      'tip.scope': 'Counts DSH foreground activity only',
       'tip.page': 'Page {page} of {pages}',
       'tip.older': 'Show the previous 7 days',
       'tip.newer': 'Show the next 7 days',
       'tip.chartAria': 'Usage bar chart, page {page} of {pages}',
-      'tip.note': 'DSH foreground time only · stored on this machine',
       'weekday.0': 'Sun',
       'weekday.1': 'Mon',
       'weekday.2': 'Tue',
@@ -1970,11 +1964,14 @@ window.__ModuleLoader__.load({
           );
           const pageEnd = HISTORY_CHART_DAYS - pageIndex * HISTORY_PAGE_DAYS;
           const days = allDays.slice(pageEnd - HISTORY_PAGE_DAYS, pageEnd);
+          /* Pages are numbered chronologically: page 1 is the oldest week,
+             page 3 the newest (and the one shown when the card opens). */
+          const pageNumber = HISTORY_CHART_PAGES - pageIndex;
           const scaleMax = Math.max(maxSec, 60);
           const limitSec =
             snapshot.limitSec > 0 ? snapshot.limitSec : settings.limitMinutes * 60;
           const width = 328;
-          const heightGuess = 268;
+          const heightGuess = 236;
           const margin = 12;
           const viewportWidth =
             typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
@@ -2018,7 +2015,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'dhu-tip-head' },
-              h('span', { className: 'dhu-tip-title' }, t('tip.title')),
+              h('span', { className: 'dhu-tip-title' }, t('tip.local')),
               h(
                 'span',
                 { className: 'dhu-tip-total' },
@@ -2031,7 +2028,7 @@ window.__ModuleLoader__.load({
                 className: 'dhu-tip-chart',
                 role: 'img',
                 'aria-label': t('tip.chartAria', {
-                  page: pageIndex + 1,
+                  page: pageNumber,
                   pages: HISTORY_CHART_PAGES,
                 }),
               },
@@ -2073,7 +2070,6 @@ window.__ModuleLoader__.load({
                 );
               }),
             ),
-            h('div', { className: 'dhu-tip-foot' }, t('tip.note')),
             h(
               'div',
               { className: 'dhu-tip-pager' },
@@ -2092,7 +2088,7 @@ window.__ModuleLoader__.load({
               h(
                 'span',
                 { className: 'dhu-tip-page', 'aria-live': 'polite' },
-                t('tip.page', { page: pageIndex + 1, pages: HISTORY_CHART_PAGES }),
+                t('tip.scope') + ' · ' + t('tip.page', { page: pageNumber, pages: HISTORY_CHART_PAGES }),
               ),
               h(
                 'button',
