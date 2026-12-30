@@ -201,13 +201,11 @@ window.__ModuleLoader__.load({
         justify-content: space-between;
         gap: 10px;
       }
-      .dhu-tip-title {
-        font-size: 12px;
-        font-weight: 600;
-      }
+      .dhu-tip-title,
       .dhu-tip-total {
         color: var(--dsw-alias-label-secondary);
         font-size: 11px;
+        font-weight: 400;
         white-space: nowrap;
       }
       .dhu-tip-chart {
