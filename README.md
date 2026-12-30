@@ -17,6 +17,10 @@
 
 一个作者自用、按现状公开的 DeepSeek Harness（DSH）Web UI 插件，用于统计每天在 DSH 前台的活跃使用时长，并在达到每日上限时提醒休息；同时提供会话级 token 用量提醒与单轮任务超时提醒，并可选择自动停止超时任务（默认关闭）。每日上限、上限前的提醒间隔、token 提醒阈值、单轮任务提醒与自动停止时间都可以在「设置 → 健康使用」中调整。设置页采用 Material 3 风格的分组卡片、开关与描边输入框，安装 Material 3 皮肤时自动沿用其动态配色。
 
+## 开发说明
+
+作者不是专业软件开发者。本项目是作者在 DeepSeek Harness（DSH）辅助下完成开发、整理和测试的个人自用插件，供学习与自用参考；不代表 DSH 或 DeepSeek 官方，也未经专业代码审计、安全认证或法律审查。
+
 ## 项目简介
 
 **做什么**
@@ -192,9 +196,9 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 本项目以 [MIT 许可证](./LICENSE) 发布。Copyright (c) 2026 yuyukawa1。版权与第三方代码说明见 [NOTICE](./NOTICE)。
 
-## 代码来源与原创性
+## 代码来源与素材说明
 
-- 本仓库的 JS/MJS 源文件、内联样式、测试、locale 与 `icon.svg` 是为本项目编写的原创内容，源文件带 MIT SPDX 标识，版权人为 yuyukawa1。本项目不接受外部投稿，也不包含从其他项目复制、抓取或反编译的代码。
+- 本仓库的 JS/MJS 源文件、内联样式、测试、locale 与 `icon.svg` 是为本项目专门编写、绘制的内容（编写与整理过程使用了 DSH 辅助），源文件带 MIT SPDX 标识，版权人为 yuyukawa1。本项目不接受外部投稿，也不包含从其他项目复制、抓取或反编译的代码。
 - 运行时仅加载 Node.js 内置模块与 DSH 宿主提供的 `react`，无第三方依赖、vendored 代码、压缩或混淆脚本，也不含第三方字体、图片或图标库；前端不发第三方网络请求。
 - “Material 3”仅用于描述界面风格与主题变量，不表示包含或获得 Google 的代码、字体、图标或背书；其他名称见上节商标声明。
 
@@ -202,4 +206,4 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## Abstract (English)
 
-A publicly shared, personal-use third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. **It is provided as-is and is not a maintained project:** the author makes no commitment to support, updates, compatibility, security response, or replies to feedback, and does not accept issues, feature suggestions, or pull requests. Others may use, modify, or fork it under the MIT License at their own risk. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. It is only a personal timer and reminder, not medical or safety equipment; do not rely on its reminders or optional auto-stop for health, safety, or critical tasks. Provided "AS IS" under the MIT License, without warranties of any kind; not affiliated with, sponsored by, or endorsed by DeepSeek or any other trademark owner.
+A publicly shared, personal-use third-party DeepSeek Harness Web UI plugin that tracks foreground usage time per local day, shows a header pill, and reminds the user to take breaks at configurable daily limits. It also warns when a session's cumulative token usage crosses a threshold, and can remind on or automatically stop a single conversation turn that runs too long. **It is provided as-is and is not a maintained project:** the author makes no commitment to support, updates, compatibility, security response, or replies to feedback, and does not accept issues, feature suggestions, or pull requests. Others may use, modify, or fork it under the MIT License at their own risk. All data stays local: the Host persists state under the DSH profile, the browser keeps a cache in localStorage, and the plugin talks only to its own same-origin `/dsh-health-usage/state` route. No telemetry, no credentials, no dependencies. It is only a personal timer and reminder, not medical or safety equipment; do not rely on its reminders or optional auto-stop for health, safety, or critical tasks. It was developed and tested by a non-professional author with the assistance of DeepSeek Harness (DSH); it is not an official DSH/DeepSeek project and has not undergone professional audit or certification. Provided "AS IS" under the MIT License, without warranties of any kind; not affiliated with, sponsored by, or endorsed by DeepSeek or any other trademark owner.

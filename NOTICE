@@ -16,10 +16,15 @@ not copied as source.
 Project code and assets
 -----------------------
 Unless a file says otherwise, the source files, tests, inline styles, locale
-files and icon.svg were authored or drawn for this project and are licensed
-under the MIT License. The client loads only React provided by the DSH host;
-the host loads only Node.js built-in modules. No third-party source code,
-fonts, images, icon sets, minified or obfuscated bundles are included.
+files and icon.svg were created specifically for this project, with assistance
+from DeepSeek Harness (DSH), and are licensed under the MIT License. The author
+is not a professional software developer; this is a personal, as-is project and
+is not an official DSH or DeepSeek project. It has not undergone professional
+code audit, security certification, or legal review.
+
+The client loads only React provided by the DSH host; the host loads only
+Node.js built-in modules. No third-party source code, fonts, images, icon sets,
+minified or obfuscated bundles are included.
 "Material 3" describes a visual style only; no Google code or assets are
 bundled.
 
