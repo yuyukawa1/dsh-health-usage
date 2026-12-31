@@ -8,7 +8,7 @@
  * a recent interaction — accumulates it per local day, shows a rest card once the
  * day passes the configured limit, and nudges at the configured interval before
  * that limit. The usage counter lives in the Host profile file (localStorage is
- * only a cache), and this half makes no network requests; the DeepSeek peak /
+ * only a cache) via the same-origin state route; the DeepSeek peak /
  * off-peak chip moved to @yuyukawa1/dsh-peak-scheduler.
  */
 window.__ModuleLoader__.load({
@@ -1166,31 +1166,38 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function readTokenAlerts() {
-      const alerts = {};
-      try {
-        const raw = window.localStorage.getItem(TOKEN_ALERTS_KEY);
-        if (!raw) return alerts;
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return alerts;
-        for (const [key, value] of Object.entries(parsed)) {
-          const total = Number(value);
-          if (safeAlertKey(key) && Number.isFinite(total) && total >= 0) {
-            alerts[key] = Math.floor(total);
-          }
-        }
-      } catch (error) {
-        /* A corrupt record must not break the page. */
+    function mergeTokenAlerts(current, incoming) {
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return current;
+      const alerts = new Map(Object.entries(current));
+      let changed = false;
+      for (const [key, value] of Object.entries(incoming)) {
+        if (!safeAlertKey(key) || typeof value !== 'number' || !Number.isFinite(value) || value < 1) continue;
+        const count = Math.min(TOKEN_ALERT_MUTED_AT, Math.floor(value));
+        if (count <= (alerts.get(key) ?? 0)) continue;
+        alerts.delete(key);
+        alerts.set(key, count);
+        changed = true;
       }
-      return alerts;
+      if (!changed) return current;
+      const entries = [...alerts].sort((a, b) =>
+        Number(a[1] === TOKEN_ALERT_MUTED_AT) - Number(b[1] === TOKEN_ALERT_MUTED_AT),
+      );
+      return Object.fromEntries(entries.slice(-TOKEN_ALERTS_MAX_SESSIONS));
     }
 
     /* Per-session acknowledgements: the token total the user already confirmed,
        so the next nudge comes one configured step later. Muting remembers a
        count no session can reach. */
     function createTokenAlertStore() {
-      let alerts = readTokenAlerts();
+      let alerts = {};
+      let ready = typeof window.fetch !== 'function';
       const listeners = new Set();
+      const localListeners = new Set();
+      try {
+        alerts = mergeTokenAlerts(alerts, JSON.parse(window.localStorage.getItem(TOKEN_ALERTS_KEY)));
+      } catch {
+        /* Corrupt or unavailable storage leaves the Host as the source. */
+      }
 
       function persist() {
         try {
@@ -1200,31 +1207,28 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function notify() {
-        for (const listener of Array.from(listeners)) listener();
-      }
-
-      function mark(sessionId, totalTokens) {
-        if (!safeAlertKey(sessionId)) return;
-        const value = Math.max(0, Math.floor(Number(totalTokens) || 0));
-        if ((alerts[sessionId] ?? 0) >= value) return;
-        const next = { ...alerts, [sessionId]: value };
-        const keys = Object.keys(next);
-        if (keys.length > TOKEN_ALERTS_MAX_SESSIONS) {
-          const trimmed = {};
-          for (const key of keys.slice(keys.length - TOKEN_ALERTS_MAX_SESSIONS)) {
-            trimmed[key] = next[key];
-          }
-          alerts = trimmed;
-        } else {
-          alerts = next;
-        }
+      function adopt(incoming, local = false) {
+        const next = mergeTokenAlerts(alerts, incoming);
+        if (next === alerts) return;
+        alerts = next;
         persist();
-        notify();
+        for (const listener of Array.from(listeners)) listener();
+        if (local) for (const listener of Array.from(localListeners)) listener();
       }
 
       return {
-        getSnapshot: () => alerts,
+        getSnapshot: () => ready ? alerts : null,
+        getAlerts: () => alerts,
+        finishLoading() {
+          if (ready) return;
+          ready = true;
+          for (const listener of Array.from(listeners)) listener();
+        },
+        adopt,
+        subscribeLocal(listener) {
+          localListeners.add(listener);
+          return () => localListeners.delete(listener);
+        },
         subscribe(listener) {
           listeners.add(listener);
           return () => {
@@ -1232,10 +1236,10 @@ window.__ModuleLoader__.load({
           };
         },
         acknowledge(sessionId, totalTokens) {
-          mark(sessionId, totalTokens);
+          if (safeAlertKey(sessionId)) adopt({ [sessionId]: Math.min(TOKEN_ALERT_MUTED_AT - 1, totalTokens) }, true);
         },
         mute(sessionId) {
-          mark(sessionId, TOKEN_ALERT_MUTED_AT);
+          if (safeAlertKey(sessionId)) adopt({ [sessionId]: TOKEN_ALERT_MUTED_AT }, true);
         },
       };
     }
@@ -1675,7 +1679,7 @@ window.__ModuleLoader__.load({
     /* Mirror today's counter and the settings into the Host's profile file so a
        changed Web port does not reset them. The browser keeps its localStorage
        copy; this sync merges on load and pushes debounced changes. */
-    function createHostSync(store, settingsStore, taskWatchStore) {
+    function createHostSync(store, settingsStore, taskWatchStore, tokenAlertStore) {
       let timer = null;
       let stopped = false;
       let inFlight = false;
@@ -1702,6 +1706,7 @@ window.__ModuleLoader__.load({
             taskStopMinutes: settings.taskStopMinutes,
           },
           settingsChangedAt: settings.settingsChangedAt,
+          tokenAlerts: tokenAlertStore.getAlerts(),
         };
       }
 
@@ -1722,7 +1727,7 @@ window.__ModuleLoader__.load({
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body,
-            keepalive: keepalive === true,
+            keepalive: keepalive === true && body.length * 3 <= 60 * 1024,
           })
           .then((response) => {
             if (response?.ok) lastSentJson = body;
@@ -1751,21 +1756,30 @@ window.__ModuleLoader__.load({
           const response = await window.fetch(STATE_ROUTE, {
             headers: { accept: 'application/json' },
             cache: 'no-store',
+            signal: window.AbortSignal?.timeout?.(5000),
           });
           if (!response.ok) return;
           const remote = await response.json();
           if (!remote || typeof remote !== 'object') return;
+          if (stopped) return;
           /* The periodic poll only pulls counters so a tab whose settings have
              not been flushed yet does not revert the other tab's change. */
           if (adoptSettings !== false) settingsStore.adopt(remote.settings, remote.settingsChangedAt);
           store.adoptState(remote);
+          tokenAlertStore.adopt(remote.tokenAlerts);
           /* Live watchdog state: the Host lists each running turn's start time. */
           taskWatchStore.adopt(remote.activeTasks);
           /* A poll that changed nothing would otherwise rewrite the same file
              every minute just because the page is open. */
-          if (JSON.stringify(payload()) !== lastSentJson) schedule();
+          const unsynced = Object.entries(tokenAlertStore.getAlerts()).some(
+            ([key, count]) => !Object.hasOwn(remote.tokenAlerts ?? {}, key) || remote.tokenAlerts[key] < count,
+          );
+          if (unsynced) flush(false);
+          else if (JSON.stringify(payload()) !== lastSentJson) schedule();
         } catch (error) {
           /* Keep the localStorage copy when the Host route is unavailable. */
+        } finally {
+          if (!stopped) tokenAlertStore.finishLoading();
         }
       }
 
@@ -1773,6 +1787,7 @@ window.__ModuleLoader__.load({
         start() {
           const disposeStore = store.subscribe(schedule);
           const disposeSettings = settingsStore.subscribe(schedule);
+          const disposeAlerts = tokenAlertStore.subscribeLocal(() => flush(true));
           const onHide = () => flush(true);
           const poll = window.setInterval(() => load(false), HOST_SYNC_POLL_MS);
           window.addEventListener('pagehide', onHide);
@@ -1784,6 +1799,7 @@ window.__ModuleLoader__.load({
             window.removeEventListener('pagehide', onHide);
             if (typeof disposeStore === 'function') disposeStore();
             if (typeof disposeSettings === 'function') disposeSettings();
+            disposeAlerts();
           };
         },
       };
@@ -1817,7 +1833,7 @@ window.__ModuleLoader__.load({
         const tokenAlertStore = createTokenAlertStore();
         const taskWatchStore = createTaskWatchStore();
         const tipStore = createTipStore();
-        const hostSync = createHostSync(store, settingsStore, taskWatchStore);
+        const hostSync = createHostSync(store, settingsStore, taskWatchStore, tokenAlertStore);
 
         ctx.effect(
           () => locale.register(NS, { zh: ZH, en: EN }),
@@ -2196,11 +2212,11 @@ window.__ModuleLoader__.load({
              keeps this nudge off rather than breaking the composer. */
           const usage =
             typeof useProjection === 'function' ? useProjection('tokenUsage') : undefined;
-          if (!settings.tokenAlertEnabled) return null;
+          if (!settings.tokenAlertEnabled || !alerts) return null;
           const total = tokenTotal(usage);
           const step = Math.max(1, settings.tokenAlertMillion) * TOKENS_PER_MILLION;
           const acknowledgedAt = Number(alerts[sessionId]) || 0;
-          if (total <= 0 || total - acknowledgedAt < step) return null;
+          if (acknowledgedAt === TOKEN_ALERT_MUTED_AT || total <= 0 || total - acknowledgedAt < step) return null;
           const t = locale.bind(NS);
           return h(
             'div',

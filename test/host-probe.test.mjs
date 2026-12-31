@@ -64,6 +64,37 @@ check(
 );
 
 const defaults = normalizeUsageState({ day: '2026-11-16', usedSec: 0 });
+const tokenAlerts = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 0,
+  tokenAlerts: {
+    ...JSON.parse('{"__proto__":12,"constructor":15,"prototype":20}'),
+    ['x'.repeat(201)]: 80,
+    tooLarge: 1e100,
+    valid: 123.9,
+    invalid: '12',
+    negative: -2,
+  },
+}).tokenAlerts;
+check(
+  'token alert keys and counts are sanitized',
+  JSON.stringify(tokenAlerts) === '{"valid":123,"tooLarge":1000000000000000}',
+  tokenAlerts,
+);
+const fullAlerts = normalizeUsageState({
+  day: '2026-11-16',
+  usedSec: 0,
+  tokenAlerts: { muted: 1e15, ...Object.fromEntries(Array.from({ length: 201 }, (_, i) => ['sess-' + i, i + 1])) },
+}).tokenAlerts;
+check('the token alert map is bounded and prioritizes muted sessions',
+  Object.keys(fullAlerts).length === 200 && fullAlerts.muted === 1e15 && fullAlerts['sess-0'] === undefined);
+check('legacy state starts with no token alerts', Object.keys(defaults.tokenAlerts).length === 0);
+const newerAlerts = normalizeUsageState({ day: '2026-11-17', usedSec: 0, tokenAlerts: { mute: 1e15, ack: 300 } });
+const staleAlerts = normalizeUsageState({ day: '2026-11-16', usedSec: 0, tokenAlerts: { mute: 100, ack: 200, old: 500 } });
+const legacyRollover = normalizeUsageState({ day: '2026-11-18', usedSec: 0 });
+const mergedAlerts = mergeUsageState(mergeUsageState(newerAlerts, staleAlerts), legacyRollover).tokenAlerts;
+check('stale-day and legacy flushes preserve token alerts across days',
+  mergedAlerts.mute === 1e15 && mergedAlerts.ack === 300 && mergedAlerts.old === 500, mergedAlerts);
 check(
   'usage state fills safe defaults',
   defaults.ackedThroughSec === 0 &&

@@ -1,7 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.13.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.0-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
@@ -83,7 +83,7 @@
 | `taskWarnMinutes` | `30` | 5–180，步进 5 | 单轮运行超过该时长时提醒（分钟）。 |
 | `taskStopMinutes` | `60` | 10–240，步进 5，且 ≥ 提醒时间 + 5 | 自动停止开启时生效：单轮运行超过该时长则停止这一轮（分钟）。 |
 
-开关、数值与今日计时由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器 localStorage 只保留缓存与离线兜底。换端口、重启或更换浏览器配置后，同一天的数据会恢复。
+开关、数值、今日计时和会话 token 提醒记录由 Host 持久化到 `<profile>/data/dsh-health-usage/state.json`，浏览器 localStorage 只保留缓存与离线兜底。换端口、重启或更换浏览器配置后，同一天的数据会恢复。
 
 ## 使用示例
 
@@ -110,7 +110,7 @@
 - 达到上限后，提醒卡片按 20 分钟一档反复出现；点「知道了」只关闭当前这一档，到下一个提醒节点会再次出现。
 - 同一浏览器中打开多个 DSH 窗口/标签页时，各自计时并写同一份 Host 状态；Host 对同一天取较大值，后写入的较小值不会把累计改小，各标签页最多约 1 分钟后对齐。设置以最后一次手动修改（按时间戳）为准，周期性状态同步不会把新设置改回旧值。
 - Host 状态文件按 profile 分别存放，不同 profile 的数据互不影响。
-- 会话 token 的「知道了」与「本会话不再提醒」只记在浏览器 localStorage；清空浏览器数据或更换 origin 后会重新提醒。Host 端只同步设置与计时状态。
+- 会话 token 的「知道了」与「本会话不再提醒」随 Host profile 跨日保存。只要仍使用同一 profile，即使更换浏览器或端口、清空浏览器数据或重启 DSH，已同步的记录仍有效。旧 localStorage 记录在打开插件时合并迁移，浏览器缓存也用于 Host 不可用的场景。最多保留 200 个有操作记录的会话，达到上限时优先保留静音。
 - token 用量读取官方 `tokenUsage` 投影，统计自会话开始累计的消耗；若宿主版本不提供该投影，token 提醒不会出现，但不影响计时与休息提醒。
 - 单轮任务超时保护依赖 `session/event` 的 `turn/start` 与 `turn/end` 事件：提醒与停止以 Host 记录的开始时间为准，页面通过 `/dsh-health-usage/state` 的 `activeTasks` 字段取数；该字段只存在于 Host 内存，DSH 重启后丢失，页面打开或切回后最多约 60 秒对齐。「知道了」只静音当前这一轮，刷新页面后会恢复提示。
 - 任务横幅只在当前会话的输入框上方显示；自动停止只作用于当前这一轮，不删除会话、不改动排队消息。
@@ -190,7 +190,7 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## 变更记录
 
-当前版本为 0.13.0；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 0.14.0；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 许可证
 

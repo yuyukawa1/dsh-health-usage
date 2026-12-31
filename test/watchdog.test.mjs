@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'health-usage-watchdog-'));
 process.env.DSH_PROFILE_DIR = base;
@@ -37,9 +38,10 @@ globalThis.setInterval = (fn) => {
 const { apply } = await import('../index.js');
 const agents = new Map();
 let sessionHandler = null;
+let route = null;
 const ctx = {
   logger: { info() {}, warn() {} },
-  webServer: { register() { return () => {}; } },
+  webServer: { register(config) { route = config.handler; return () => {}; } },
   on(name, fn) {
     if (name === 'session/event') sessionHandler = fn;
     return () => {};
@@ -52,6 +54,19 @@ const ctx = {
     return undefined;
   },
 };
+
+function stateRequest(method, port, body) {
+  return new Promise((resolve) => {
+    const request = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
+    request.method = method;
+    request.headers = { host: '127.0.0.1:' + port, origin: 'http://127.0.0.1:' + port };
+    let status;
+    route(request, {
+      writeHead(code) { status = code; },
+      end(json) { resolve({ status, state: json ? JSON.parse(json) : undefined }); },
+    });
+  });
+}
 
 try {
   let now = realNow();
@@ -106,6 +121,24 @@ try {
   });
   tick();
   assert.deepEqual(cancelled, ['sess-1', 'sess-2'], 'agent 暂时查不到后，再次出现仍应被自动停止');
+  const saved = await stateRequest('POST', 7101, {
+    day, usedSec: 3, tokenAlerts: { 'sess-1': 160000000, 'sess-2': 1e15 },
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.state.tokenAlerts, { 'sess-1': 160000000, 'sess-2': 1e15 });
+  const old = await stateRequest('POST', 7102, { day, usedSec: 8 });
+  assert.deepEqual(old.state.tokenAlerts, saved.state.tokenAlerts);
+  const stateFile = path.join(stateDir, 'state.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(stateFile)).tokenAlerts, saved.state.tokenAlerts);
+  apply(ctx); // Register a fresh Host instance reading the same profile.
+  assert.deepEqual((await stateRequest('GET', 7103)).state.tokenAlerts, saved.state.tokenAlerts);
+
+  fs.writeFileSync(stateFile, '{broken');
+  assert.equal((await stateRequest('GET', 7103)).status, 200);
+  assert.ok(fs.readdirSync(stateDir).some((name) => name.startsWith('state.json.corrupt-')));
+  const recovered = await stateRequest('POST', 7103, { day, usedSec: 0, tokenAlerts: { 'sess-2': 1e15 } });
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(recovered.state.tokenAlerts, { 'sess-2': 1e15 });
   console.log('all checks passed');
 } finally {
   Date.now = realNow;

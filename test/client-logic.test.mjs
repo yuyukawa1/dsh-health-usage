@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { mergeUsageState, normalizeUsageState } from '../index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
@@ -48,10 +49,15 @@ function bj(year, month, day, hour, minute = 0) {
   return Date.UTC(year, month - 1, day, hour, minute) - 8 * 3600 * 1000;
 }
 
-function makeHarness(initialState, initialSettings, hostState) {
+function makeHarness(initialState, initialSettings, hostState, { alerts, fetch, blockedStorage = false } = {}) {
   const storage = new Map();
   if (initialState) storage.set(STORAGE_KEY, JSON.stringify(initialState));
   if (initialSettings) storage.set(SETTINGS_KEY, JSON.stringify(initialSettings));
+  if (alerts) storage.set(TOKEN_ALERTS_KEY, JSON.stringify(alerts));
+  const requireStorage = (fn) => (...args) => {
+    if (blockedStorage) throw new Error('storage is unavailable');
+    return fn(...args);
+  };
 
   const clock = { now: Date.now(), intervals: [], timeouts: [], inputListeners: [] };
   const listeners = new Map();
@@ -107,9 +113,9 @@ function makeHarness(initialState, initialSettings, hostState) {
     innerHeight: 800,
     open() {},
     localStorage: {
-      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
-      setItem: (key, value) => storage.set(key, String(value)),
-      removeItem: (key) => storage.delete(key),
+      getItem: requireStorage((key) => (storage.has(key) ? storage.get(key) : null)),
+      setItem: requireStorage((key, value) => storage.set(key, String(value))),
+      removeItem: requireStorage((key) => storage.delete(key)),
     },
     addEventListener: windowEvents.addEventListener,
     removeEventListener: windowEvents.removeEventListener,
@@ -128,13 +134,13 @@ function makeHarness(initialState, initialSettings, hostState) {
       clock.timeouts[id - 1] = null;
     },
     focus() {},
-    fetch:
+    fetch: fetch ?? (
       hostState === undefined
         ? undefined
         : async (_url, options) => {
             if (options && options.method === 'POST') return { ok: true, json: async () => ({}) };
             return { ok: true, json: async () => hostState };
-          },
+          }),
   };
 
   let loaded = null;
@@ -901,6 +907,62 @@ async function scenarioAsync(title, run) {
   console.log('\n# ' + title);
   await run();
 }
+
+await scenarioAsync('token actions migrate and sync across tabs and origins', async () => {
+  const initial = { day: todayKey(), usedSec: 0 };
+  const muted = 1e15;
+  let host = normalizeUsageState(initial);
+  const fetch = async (_url, options) => {
+    if (options.method === 'POST') {
+      host = mergeUsageState(host, normalizeUsageState(JSON.parse(options.body)));
+    }
+    return { ok: true, json: async () => structuredClone(host) };
+  };
+  function tab(alerts, blockedStorage) {
+    const harness = makeHarness(initial, undefined, undefined, { alerts, fetch, blockedStorage });
+    const notice = harness.component('conversation.input.dock', 'token-usage');
+    return {
+      harness,
+      view: (sessionId, total) => notice({ sessionId, useProjection: () => ({ uncachedInputTokens: total }) }),
+    };
+  }
+  const first = tab({ legacy: muted, legacyAck: 160000000 });
+  await flush();
+  check('legacy mute and acknowledgement migrate on load', host.tokenAlerts.legacy === muted &&
+    host.tokenAlerts.legacyAck === 160000000, host.tokenAlerts);
+  const stale = tab();
+  await flush();
+  first.harness.buttons(first.view('s1', 200000000))[0].props.onClick();
+  await flush();
+  check('acknowledge writes immediately', host.tokenAlerts.s1 === 200000000);
+  stale.harness.buttons(stale.view('s1', 150000000))[0].props.onClick();
+  await flush();
+  check('a stale tab cannot lower an acknowledgement', host.tokenAlerts.s1 === 200000000);
+  const fresh = tab(undefined, true);
+  check('a new origin waits for Host state before showing a banner', fresh.view('legacy', 400000000) === null);
+  await flush();
+  check('the acknowledgement works without localStorage', fresh.view('s1', 349999999) === null && fresh.view('s1', 350000000) !== null);
+  check('the migrated mute works without localStorage', fresh.view('legacy', muted + 300000000) === null);
+  fresh.harness.buttons(fresh.view('s1', 350000000))[1].props.onClick();
+  await flush();
+  check('mute writes to the Host even when storage is blocked', host.tokenAlerts.s1 === muted);
+  stale.harness.tick();
+  await flush();
+  check('the existing tab adopts mute via polling', stale.view('s1', 500000000) === null);
+  check('a different session still gets the reminder', stale.view('s2', 150000000) !== null);
+});
+
+await scenarioAsync('an unavailable Host leaves the browser fallback usable', async () => {
+  const h = makeHarness(undefined, undefined, undefined, {
+    alerts: { cached: 1e15 },
+    fetch: async () => { throw new Error('Host is unavailable'); },
+  });
+  const notice = h.component('conversation.input.dock', 'token-usage');
+  const view = (sessionId) => notice({ sessionId, useProjection: () => ({ uncachedInputTokens: 150000000 }) });
+  await flush();
+  check('a cached mute survives an unsuccessful initial load', view('cached') === null);
+  check('other sessions still render their notice', view('other') !== null);
+});
 
 await scenarioAsync('a long turn is nudged, then disappears with its turn', async () => {
   const startedAt = bj(2026, 11, 19, 10, 0);

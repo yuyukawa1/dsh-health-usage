@@ -23,6 +23,9 @@ const LIMIT_MIN_MINUTES = 30
 const LIMIT_MAX_MINUTES = 720
 const TOKEN_ALERT_MIN_MILLION = 1
 const TOKEN_ALERT_MAX_MILLION = 10000
+/* Match the browser's v1 cache so existing acknowledgements migrate as-is. */
+const TOKEN_ALERT_MUTED_AT = 1e15
+const TOKEN_ALERTS_MAX_SESSIONS = 200
 /* One turn that keeps running gets a reminder, then is stopped. The stop is
    always at least five minutes after the reminder so the banner has a window. */
 const TASK_WATCH_WARN_MIN_MINUTES = 5
@@ -35,7 +38,7 @@ const TASK_WATCH_TICK_MS = 15 * 1000
 /* Upper bound for in-memory turn tracking; a lost turn/end must not leak. */
 const MAX_TRACKED_TURNS = 200
 const MAX_USAGE_SECONDS = 24 * 60 * 60
-const MAX_STATE_BYTES = 8 * 1024
+const MAX_STATE_BYTES = 256 * 1024
 /* Per-day history behind the 7-day hover chart; keep a month and stay small. */
 const HISTORY_KEEP_DAYS = 30
 /* The route is a local desktop UI detail; only a loopback Host may reach it.
@@ -106,9 +109,11 @@ function writeUsageState(next, logger) {
     const temporary = path + '.tmp'
     writeFileSync(temporary, JSON.stringify(next, null, 2) + '\n', 'utf8')
     renameSync(temporary, path)
+    return true
   } catch (error) {
     /* Keep the page working on a read-only profile, but leave a trace. */
-    logger?.warn?.('[health-usage] 状态文件写入失败，本次计数仅保留在内存', error)
+    logger?.warn?.('[health-usage] 状态文件写入失败，客户端可在后续同步时重试', error)
+    return false
   }
 }
 
@@ -171,6 +176,26 @@ function mergeHistory(a, b) {
   return history
 }
 
+function mergeTokenAlerts(...sources) {
+  const alerts = new Map()
+  for (const source of sources) {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) continue
+    for (const [key, value] of Object.entries(source)) {
+      if (!key || key.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(key)) continue
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) continue
+      const count = Math.min(TOKEN_ALERT_MUTED_AT, Math.floor(value))
+      if (count <= (alerts.get(key) ?? 0)) continue
+      alerts.delete(key)
+      alerts.set(key, count)
+    }
+  }
+  // When full, keep muted sessions ahead of acknowledgements.
+  const entries = [...alerts].sort((a, b) =>
+    Number(a[1] === TOKEN_ALERT_MUTED_AT) - Number(b[1] === TOKEN_ALERT_MUTED_AT),
+  )
+  return Object.fromEntries(entries.slice(-TOKEN_ALERTS_MAX_SESSIONS))
+}
+
 export function normalizeUsageState(payload) {
   if (!payload || typeof payload !== 'object') return null
   const day = isCalendarDay(payload.day) ? payload.day : null
@@ -214,6 +239,7 @@ export function normalizeUsageState(payload) {
     settingsChangedAt: clampInteger(payload.settingsChangedAt, 0, 4102444800000) ?? 0,
     /* Past days behind the hover chart; a legacy file without it starts empty. */
     history: sanitizeHistory(payload.history, day),
+    tokenAlerts: mergeTokenAlerts(payload.tokenAlerts),
     updatedAt: Date.now(),
   }
 }
@@ -224,6 +250,7 @@ export function normalizeUsageState(payload) {
    ignored unless neither side has one (older clients). */
 export function mergeUsageState(existing, incoming) {
   if (!existing) return incoming
+  const tokenAlerts = mergeTokenAlerts(existing.tokenAlerts, incoming.tokenAlerts)
   if (existing.day !== incoming.day) {
     /* A tab left open across midnight can flush yesterday's record after the
        new day has already been written. Days are ISO dates, so the later string
@@ -238,7 +265,7 @@ export function mergeUsageState(existing, incoming) {
        rolls over does not lose yesterday's total. */
     const history = mergeHistory(newer.history, older.history)
     if (older.usedSec > 0) history[older.day] = Math.max(history[older.day] ?? 0, older.usedSec)
-    const merged = { ...newer, history: sanitizeHistory(history, newer.day), updatedAt: Date.now() }
+    const merged = { ...newer, history: sanitizeHistory(history, newer.day), tokenAlerts, updatedAt: Date.now() }
     if (olderStamp > newerStamp && older.settings) {
       merged.settings = older.settings
       merged.settingsChangedAt = olderStamp
@@ -257,6 +284,7 @@ export function mergeUsageState(existing, incoming) {
     settings: takeIncoming ? incoming.settings : existing.settings ?? incoming.settings,
     settingsChangedAt: Math.max(existingStamp, incomingStamp),
     history: sanitizeHistory(mergeHistory(existing.history, incoming.history), incoming.day),
+    tokenAlerts,
     updatedAt: Date.now(),
   }
 }
@@ -495,7 +523,10 @@ export function apply(ctx) {
             return
           }
           const merged = mergeUsageState(existing, normalized)
-          writeUsageState(merged, ctx.logger)
+          if (!writeUsageState(merged, ctx.logger)) {
+            finish(500, { error: 'state write failed' })
+            return
+          }
           finish(200, merged)
         })
       },
