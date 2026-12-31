@@ -91,6 +91,20 @@ DeepSeek Harness（DSH）的 Web UI 插件：统计每天在 DSH 前台活跃的
 
 自动停止默认关闭；开启后到点会中断当前这一轮。这是计时和提醒工具，不替代医疗或安全设备。插件只读写本机 DSH profile 数据。项目以 [MIT 许可证](./LICENSE) 发布；安全说明见 [SECURITY.md](./SECURITY.md)，参与方式见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
+## 免责声明与使用风险
+
+1. **按现状提供**：本软件按「现状」（AS IS）和「现有」（AS AVAILABLE）状态提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性、不侵权、准确性、无错误、不中断或适合特定 DSH 版本的担保。完整担保与责任条款以 [MIT 许可证](./LICENSE) 为准。
+2. **责任限制**：在适用法律允许的最大范围内，作者不对使用或无法使用本软件造成的任何直接、间接、附带、特殊、惩罚性或后果性损失承担责任，包括但不限于数据丢失、工作中断、设备或健康损害、账号受限、第三方费用及利润损失。本条不排除或限制依法不得排除或限制的责任。
+3. **不是医疗或安全设备**：这是一款个人计时与提醒工具，不是医疗器械、健康监测设备，也不提供医疗、健康、法律或安全建议。计时、休息提醒、token 提醒可能因 DSH 更新、浏览器节流、系统休眠、时钟调整或缺陷而延迟、误报或失效；请勿把本插件作为健康管理、工作安全或关键任务的唯一依靠。
+4. **自动停止的任务风险**：自动停止默认关闭。开启后，Host 仅按配置尝试停止已超时的当前单轮任务，可能中断正在生成的内容或工具调用，也可能因宿主变更、事件丢失或计时偏差而提前、延迟或未能停止。重要任务请自行手动停止并保存进度，作者不承担因提醒或停止造成的任何损失。
+5. **合规责任**：使用者应自行确保安装、使用和分发行为符合适用法律、DSH 平台规则、你的组织政策及所在地区要求。本插件只读写你的本地 DSH profile 数据，不提供合规认证；你需自行评估是否适合你的场景。
+6. **不额外限制许可证权利**：本节不限制、也不改变 [MIT 许可证](./LICENSE) 赋予你的权利；如本免责声明与许可证条款冲突，以许可证条款为准。
+7. **权利通知**：如你善意认为本项目包含侵犯你合法权利的内容，可通过 GitHub 平台提供的正式渠道联系版权人；本声明不承诺特定的删除、署名、回复或处理时限，法律强制规定的除外。
+
+## 商标与非关联声明
+
+DeepSeek Harness、DeepSeek、Google、Material Design、Material 3、Node.js、GitHub、Microsoft 等及其他名称、标识为其各自权利人的商标、注册商标、服务标识或商号。本项目为作者个人的独立第三方项目，与上述权利人无隶属、合作、赞助或背书关系，也未声称获得其审核、认证或许可；文中提及仅用于客观说明兼容性或使用场景，不构成对其商标权的使用许可。本项目不授予任何第三方商标、品牌或标识的使用许可。
+
 ## 目录结构
 
 ```text
@@ -123,10 +137,6 @@ node test/watchdog.test.mjs
 ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.test.mjs
 ```
 
-## 代码与素材
-
-本仓库的 JS/MJS、内联样式、测试、locale 与 `icon.svg` 为项目自行编写/绘制（开发与整理使用了 DSH 辅助），源文件带 MIT SPDX 标识。运行时只加载 Node.js 内置模块与 DSH 提供的 `react`，没有第三方依赖或外部字体/图片；“Material 3”只用于描述界面风格与主题变量。
-
 ## 变更记录
 
 当前版本为 0.14.0；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
@@ -135,6 +145,14 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 本项目以 [MIT 许可证](./LICENSE) 发布。Copyright (c) 2026 yuyukawa1。版权与第三方代码说明见 [NOTICE](./NOTICE)。
 
+## 代码来源与素材说明
+
+- 本仓库的 JS/MJS 源文件、内联样式、测试、locale 与 `icon.svg` 是为本项目专门编写、绘制的内容（编写与整理过程使用了 DSH 辅助），源文件带 MIT SPDX 标识，版权人为 yuyukawa1。本项目不包含从其他项目复制、抓取或反编译的代码。
+- 运行时仅加载 Node.js 内置模块与 DSH 宿主提供的 `react`，无第三方依赖、vendored 代码、压缩或混淆脚本，也不含第三方字体、图片或图标库；前端不发第三方网络请求。
+- “Material 3”仅用于描述界面风格与主题变量，不表示包含或获得 Google 的代码、字体、图标或背书；其他名称见上节商标声明。
+
+以上为作者自查后的声明，不构成对第三方权利的保证；完整说明见 [NOTICE](./NOTICE)。
+
 ## Abstract (English)
 
-A personal third-party DeepSeek Harness (DSH) Web UI plugin that tracks foreground usage time per local day, shows a header pill with a 21-day chart, and reminds the user to take breaks at configurable limits. It also warns when a session's cumulative token usage crosses a threshold and can remind on or optionally stop a single turn that runs too long (auto-stop is off by default). State is stored locally in the DSH profile with a browser localStorage cache; the plugin only talks to its same-origin `/dsh-health-usage/state` route and sends no telemetry. Released under the MIT License.
+A personal third-party DeepSeek Harness (DSH) Web UI plugin that tracks foreground usage time per local day, shows a header pill with a 21-day chart, and reminds the user to take breaks at configurable limits. It also warns when a session's cumulative token usage crosses a threshold and can remind on or optionally stop a single turn that runs too long (auto-stop is off by default). State is stored locally in the DSH profile with a browser localStorage cache; the plugin only talks to its same-origin `/dsh-health-usage/state` route and sends no telemetry. Released under the MIT License. Others may use, modify, or fork it under the MIT License at their own risk. It is only a personal timer and reminder, not medical or safety equipment; do not rely on its reminders or optional auto-stop for health, safety, or critical tasks. It is not an official DSH/DeepSeek project and has not undergone professional audit or certification. Provided "AS IS" under the MIT License, without warranties of any kind; not affiliated with, sponsored by, or endorsed by DeepSeek or any other trademark owner.
