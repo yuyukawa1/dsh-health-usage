@@ -2418,6 +2418,11 @@ window.__ModuleLoader__.load({
                 'aria-label': title,
                 onChange: (event) => onDraft(event.target.value),
                 onBlur: (event) => onCommit(event.target.value),
+                /* Wheel gestures belong to the settings page, not to a focused number input.
+                   Blur before the native spin runs so scrolling cannot change the draft. */
+                onWheel: (event) => {
+                  event.currentTarget.blur();
+                },
                 onKeyDown: (event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();

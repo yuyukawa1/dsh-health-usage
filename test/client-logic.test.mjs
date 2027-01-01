@@ -777,6 +777,37 @@ scenario('settings switch the timer and change the two intervals', () => {
   check('the pill turns amber at the new limit', pill().props.className.includes('dhu-pill--warn'), pill().props.className);
 });
 
+scenario('scrolling the settings page cannot spin a focused number field', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
+  const settingsPage = h.component('settings.section', 'health-usage');
+  const numbers = () => inputsOf(settingsPage()).filter((field) => field.props.type === 'number');
+  const fields = numbers();
+  check('all five numeric settings render', fields.length === 5, fields.length);
+  check(
+    'every numeric setting handles wheel',
+    fields.every((field) => typeof field.props.onWheel === 'function'),
+    fields.map((field) => typeof field.props.onWheel),
+  );
+  const labels = ['daily limit', 'pre-limit interval', 'token threshold', 'long-turn reminder', 'auto-stop'];
+  for (const [index, label] of labels.entries()) {
+    const field = numbers()[index];
+    let blurred = false;
+    let prevented = false;
+    field.props.onWheel({
+      currentTarget: {
+        blur() {
+          blurred = true;
+        },
+      },
+      preventDefault() {
+        prevented = true;
+      },
+    });
+    check(label + ' blurs on wheel so the native spinner cannot run', blurred);
+    check(label + ' leaves the wheel gesture to page scrolling', !prevented);
+  }
+});
+
 scenario('English settings copy matches the actual defaults', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const settings = h.component('settings.section', 'health-usage')();
