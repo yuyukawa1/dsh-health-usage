@@ -874,6 +874,14 @@ scenario('numeric settings keep only the wrapper focus halo', () => {
   );
 });
 
+scenario('history chart dates and durations use the strong label color', () => {
+  for (const selector of ['dhu-bar-value', 'dhu-bar-day', 'dhu-bar-date']) {
+    const start = source.indexOf('.' + selector + ' {');
+    const block = source.slice(start, source.indexOf('}', start));
+    check(selector + ' uses the primary label color', block.includes('color: var(--dsw-alias-label-primary);'), block);
+  }
+});
+
 scenario('scrolling the settings page cannot spin a focused number field', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const settingsPage = h.component('settings.section', 'health-usage');

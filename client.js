@@ -226,7 +226,7 @@ window.__ModuleLoader__.load({
         height: 13px;
         font-size: 9.5px;
         line-height: 13px;
-        color: var(--dsw-alias-label-caption);
+        color: var(--dsw-alias-label-primary);
         white-space: nowrap;
       }
       .dhu-bar-track {
@@ -263,7 +263,7 @@ window.__ModuleLoader__.load({
         margin-top: 6px;
         font-size: 10.5px;
         line-height: 14px;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--dsw-alias-label-primary);
         white-space: nowrap;
       }
       .dhu-bar-col--today .dhu-bar-day {
@@ -273,7 +273,7 @@ window.__ModuleLoader__.load({
       .dhu-bar-date {
         font-size: 9px;
         line-height: 12px;
-        color: var(--dsw-alias-label-caption);
+        color: var(--dsw-alias-label-primary);
         white-space: nowrap;
       }
       .dhu-tip-pager {
