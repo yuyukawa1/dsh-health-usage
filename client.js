@@ -587,7 +587,13 @@ window.__ModuleLoader__.load({
         background: var(--dhu-m3-surface-high);
         transition:
           background-color 0.18s var(--dhu-m3-ease),
-          border-color 0.18s var(--dhu-m3-ease);
+          border-color 0.18s var(--dhu-m3-ease),
+          box-shadow 0.18s var(--dhu-m3-ease);
+      }
+      .dhu-limit:focus-within {
+        border-color: var(--dhu-m3-primary);
+        background: var(--dhu-m3-surface);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-m3-primary) 24%, transparent);
       }
       .dhu-number {
         width: 64px;
