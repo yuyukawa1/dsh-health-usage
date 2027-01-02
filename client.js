@@ -447,6 +447,8 @@ window.__ModuleLoader__.load({
         --dhu-m3-field-shape: var(--m3-shape-md, 12px);
         --dhu-m3-font: var(--m3-type-family, inherit);
         --dhu-m3-ease: var(--m3-ease-emphasized, cubic-bezier(0.2, 0, 0, 1));
+        --dhu-switch-accent: var(--dhu-m3-primary);
+        --dhu-switch-on-accent: var(--dhu-m3-on-primary);
         display: flex;
         flex-direction: column;
         gap: 16px;
@@ -559,20 +561,25 @@ window.__ModuleLoader__.load({
           background-color 0.18s var(--dhu-m3-ease);
       }
       .dhu-check:checked + .dhu-switch-track {
-        border-color: var(--dhu-m3-primary);
-        background: var(--dhu-m3-primary);
+        border-color: var(--dhu-switch-accent);
+        background: var(--dhu-switch-accent);
       }
       .dhu-check:checked + .dhu-switch-track::after {
         left: 22px;
         width: 24px;
         height: 24px;
-        background: var(--dhu-m3-on-primary);
+        background: var(--dhu-switch-on-accent);
       }
       .dhu-switch:hover .dhu-switch-track {
-        border-color: var(--dhu-m3-primary);
+        border-color: var(--dhu-switch-accent);
       }
       .dhu-check:focus-visible + .dhu-switch-track {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-m3-primary) 35%, transparent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-switch-accent) 35%, transparent);
+      }
+      /* Dark mode keeps the four settings switches blue regardless of the wallpaper tint. */
+      :is(:root[data-theme='dark'], html[data-w11-scheme='dark']) .dhu-settings {
+        --dhu-switch-accent: #a8c7fa;
+        --dhu-switch-on-accent: #003258;
       }
       .dhu-limit {
         display: flex;

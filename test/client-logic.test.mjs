@@ -882,6 +882,26 @@ scenario('history chart dates and durations use the strong label color', () => {
   }
 });
 
+scenario('dark mode keeps the settings switches blue', () => {
+  const switchRules = source.slice(
+    source.indexOf('.dhu-check:checked + .dhu-switch-track {'),
+    source.indexOf('.dhu-limit {'),
+  );
+  check(
+    'switches read the dedicated accent variables',
+    switchRules.includes('border-color: var(--dhu-switch-accent);') &&
+      switchRules.includes('background: var(--dhu-switch-accent);') &&
+      switchRules.includes('background: var(--dhu-switch-on-accent);') &&
+      switchRules.includes('color-mix(in srgb, var(--dhu-switch-accent) 35%, transparent)'),
+  );
+  check(
+    'dark mode swaps the switch accent to blue',
+    source.includes(":is(:root[data-theme='dark'], html[data-w11-scheme='dark']) .dhu-settings {") &&
+      source.includes('--dhu-switch-accent: #a8c7fa;') &&
+      source.includes('--dhu-switch-on-accent: #003258;'),
+  );
+});
+
 scenario('scrolling the settings page cannot spin a focused number field', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const settingsPage = h.component('settings.section', 'health-usage');
