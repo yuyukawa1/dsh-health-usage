@@ -601,7 +601,6 @@ window.__ModuleLoader__.load({
         box-sizing: border-box;
         padding: 0;
         border: none;
-        outline: none;
         background: transparent;
         color: var(--dhu-m3-on-surface);
         font: inherit;
@@ -611,8 +610,9 @@ window.__ModuleLoader__.load({
         -moz-appearance: textfield;
         appearance: textfield;
       }
-      .dhu-number:focus-visible {
-        outline: none;
+      /* The Material skin forces a global focus ring; keep only the wrapper halo. */
+      .dhu-limit .dhu-number:focus-visible {
+        outline: none !important;
       }
       .dhu-number::-webkit-outer-spin-button,
       .dhu-number::-webkit-inner-spin-button {

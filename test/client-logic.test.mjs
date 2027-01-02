@@ -863,6 +863,17 @@ scenario('settings changes show a saved hint that fades on its own', () => {
   });
 });
 
+scenario('numeric settings keep only the wrapper focus halo', () => {
+  check(
+    'the focused input override outweighs the global skin ring',
+    source.includes('.dhu-limit .dhu-number:focus-visible {\n        outline: none !important;'),
+  );
+  check(
+    'the wrapper still draws the light focus halo',
+    source.includes('.dhu-limit:focus-within {') && source.includes('box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-m3-primary) 24%, transparent);'),
+  );
+});
+
 scenario('scrolling the settings page cannot spin a focused number field', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const settingsPage = h.component('settings.section', 'health-usage');
