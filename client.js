@@ -100,6 +100,7 @@ window.__ModuleLoader__.load({
     const HISTORY_CHART_DAYS = HISTORY_PAGE_DAYS * HISTORY_CHART_PAGES;
     const HISTORY_KEEP_DAYS = 30;
     const TIP_HIDE_DELAY_MS = 250;
+    const SETTINGS_SAVED_VISIBLE_MS = 1800;
 
     const CSS = `
       .dhu-pill {
@@ -326,6 +327,7 @@ window.__ModuleLoader__.load({
         .dhu-tip { animation: none; }
         .dhu-bar { transition: none; }
         .dhu-page-btn { transition: none; }
+        .dhu-settings-toast--visible { animation: none; }
       }
       .dhu-card {
         position: fixed;
@@ -623,6 +625,34 @@ window.__ModuleLoader__.load({
         color: var(--dhu-m3-on-surface-variant);
         white-space: nowrap;
       }
+      .dhu-settings-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 28px;
+        z-index: 10000;
+        transform: translateX(-50%);
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: var(--dhu-m3-primary);
+        color: var(--dhu-m3-on-primary);
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.4;
+        white-space: nowrap;
+        pointer-events: none;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+        opacity: 0;
+        visibility: hidden;
+      }
+      .dhu-settings-toast--visible {
+        opacity: 1;
+        visibility: visible;
+        animation: dhu-settings-toast-in 0.18s var(--dhu-m3-ease);
+      }
+      @keyframes dhu-settings-toast-in {
+        from { opacity: 0; transform: translate(-50%, 8px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
+      }
       /* The session-token nudge is an inline banner above the composer (the
          dock clips overflow, so it deliberately is not a fixed card). */
       .dhu-notice {
@@ -704,6 +734,7 @@ window.__ModuleLoader__.load({
       'settings.tokenThresholdTitle': '提醒阈值',
       'settings.tokenThresholdHint': '默认 150，可设 1–10000（M tok），到达即提醒。',
       'settings.million': 'M tok',
+      'settings.saved': '已修改',
       'settings.taskTitle': '单轮任务超时提醒',
       'settings.taskHint': '单个任务（一轮对话）跑太久时提醒；自动停止默认关闭，需要时可单独开启。',
       'settings.taskWarnTitle': '提醒时间',
@@ -775,6 +806,7 @@ window.__ModuleLoader__.load({
       'settings.tokenThresholdTitle': 'Reminder threshold',
       'settings.tokenThresholdHint': 'Reminds when reached. 1–10000 M tok (150, i.e. 150M, by default).',
       'settings.million': 'M tok',
+      'settings.saved': 'Updated',
       'settings.taskTitle': 'Long-turn reminders',
       'settings.taskHint':
         'Warns when a single turn runs too long. Automatic stopping is off by default and can be turned on separately.',
@@ -1053,12 +1085,13 @@ window.__ModuleLoader__.load({
           next.taskWarnMinutes === state.taskWarnMinutes &&
           next.taskStopMinutes === state.taskStopMinutes
         ) {
-          return;
+          return false;
         }
         next.settingsChangedAt = Date.now();
         state = next;
         persist();
         for (const listener of Array.from(listeners)) listener();
+        return true;
       }
 
       return {
@@ -1122,6 +1155,38 @@ window.__ModuleLoader__.load({
           state = next;
           persist();
           for (const listener of Array.from(listeners)) listener();
+        },
+      };
+    }
+
+    function createSettingsNoticeStore() {
+      let timer = null;
+      let nextId = 0;
+      let snapshot = { visible: false, id: 0 };
+      const listeners = new Set();
+
+      function notify() {
+        for (const listener of Array.from(listeners)) listener();
+      }
+
+      return {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+        show() {
+          if (timer !== null) window.clearTimeout(timer);
+          nextId += 1;
+          snapshot = { visible: true, id: nextId };
+          notify();
+          timer = window.setTimeout(() => {
+            timer = null;
+            snapshot = { visible: false, id: nextId };
+            notify();
+          }, SETTINGS_SAVED_VISIBLE_MS);
         },
       };
     }
@@ -1829,6 +1894,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const locale = ctx.locale;
         const settingsStore = createSettingsStore();
+        const settingsNoticeStore = createSettingsNoticeStore();
         const store = createStore(settingsStore);
         const tokenAlertStore = createTokenAlertStore();
         const taskWatchStore = createTaskWatchStore();
@@ -2438,6 +2504,7 @@ window.__ModuleLoader__.load({
         function SettingsPage() {
           useLocaleRevision(locale);
           const settings = useStoreSnapshot(settingsStore);
+          const saved = useStoreSnapshot(settingsNoticeStore);
           const snapshot = useStoreSnapshot(store);
           const t = locale.bind(NS);
           const [draft, setDraft] = React.useState(() => String(settings.limitMinutes));
@@ -2470,6 +2537,10 @@ window.__ModuleLoader__.load({
             setDraftTaskStop(String(settings.taskStopMinutes));
           }, [settings.taskStopMinutes]);
 
+          const applySetting = (patch) => {
+            if (settingsStore.set(patch)) settingsNoticeStore.show();
+          };
+
           const commitLimit = (raw) => {
             const value = Number(raw);
             if (!Number.isFinite(value)) {
@@ -2478,7 +2549,7 @@ window.__ModuleLoader__.load({
             }
             const limit = clampLimit(value);
             setDraft(String(limit));
-            settingsStore.set({ limitMinutes: limit });
+            applySetting({ limitMinutes: limit });
           };
 
           const commitPre = (raw) => {
@@ -2489,7 +2560,7 @@ window.__ModuleLoader__.load({
             }
             const pre = clampPreInterval(value);
             setDraftPre(String(pre));
-            settingsStore.set({ preIntervalMinutes: pre });
+            applySetting({ preIntervalMinutes: pre });
           };
 
           const commitToken = (raw) => {
@@ -2500,7 +2571,7 @@ window.__ModuleLoader__.load({
             }
             const million = clampTokenMillion(value);
             setDraftToken(String(million));
-            settingsStore.set({ tokenAlertMillion: million });
+            applySetting({ tokenAlertMillion: million });
           };
 
           const commitTaskWarn = (raw) => {
@@ -2511,7 +2582,7 @@ window.__ModuleLoader__.load({
             }
             const warn = clampTaskWarn(value);
             setDraftTaskWarn(String(warn));
-            settingsStore.set({ taskWarnMinutes: warn });
+            applySetting({ taskWarnMinutes: warn });
           };
 
           const commitTaskStop = (raw) => {
@@ -2522,7 +2593,7 @@ window.__ModuleLoader__.load({
             }
             const stop = clampTaskStop(value, settings.taskWarnMinutes);
             setDraftTaskStop(String(stop));
-            settingsStore.set({ taskStopMinutes: stop });
+            applySetting({ taskStopMinutes: stop });
           };
 
           const usedMinutes = Math.floor(snapshot.usedSec / 60);
@@ -2550,7 +2621,7 @@ window.__ModuleLoader__.load({
                   title: t('settings.timerTitle'),
                   hint: t('settings.timerHint'),
                   checked: settings.timerEnabled,
-                  onChange: (checked) => settingsStore.set({ timerEnabled: checked }),
+                  onChange: (checked) => applySetting({ timerEnabled: checked }),
                 }),
                 settingsNumberRow({
                   title: t('settings.limitTitle'),
@@ -2587,7 +2658,7 @@ window.__ModuleLoader__.load({
                   title: t('settings.tokenTitle'),
                   hint: t('settings.tokenHint'),
                   checked: settings.tokenAlertEnabled,
-                  onChange: (checked) => settingsStore.set({ tokenAlertEnabled: checked }),
+                  onChange: (checked) => applySetting({ tokenAlertEnabled: checked }),
                 }),
                 settingsNumberRow({
                   title: t('settings.tokenThresholdTitle'),
@@ -2613,7 +2684,7 @@ window.__ModuleLoader__.load({
                   title: t('settings.taskTitle'),
                   hint: t('settings.taskHint'),
                   checked: settings.taskWatchEnabled,
-                  onChange: (checked) => settingsStore.set({ taskWatchEnabled: checked }),
+                  onChange: (checked) => applySetting({ taskWatchEnabled: checked }),
                 }),
                 settingsNumberRow({
                   title: t('settings.taskWarnTitle'),
@@ -2630,7 +2701,7 @@ window.__ModuleLoader__.load({
                   title: t('settings.taskAutoStopTitle'),
                   hint: t('settings.taskAutoStopHint'),
                   checked: settings.taskAutoStopEnabled,
-                  onChange: (checked) => settingsStore.set({ taskAutoStopEnabled: checked }),
+                  onChange: (checked) => applySetting({ taskAutoStopEnabled: checked }),
                 }),
                 settingsNumberRow({
                   title: t('settings.taskStopTitle'),
@@ -2644,6 +2715,16 @@ window.__ModuleLoader__.load({
                   onCommit: commitTaskStop,
                 }),
               ),
+            ),
+            h(
+              'div',
+              {
+                className:
+                  'dhu-settings-toast' + (saved.visible ? ' dhu-settings-toast--visible' : ''),
+                role: 'status',
+                'aria-live': 'polite',
+              },
+              saved.visible ? t('settings.saved') : '',
             ),
           );
         }

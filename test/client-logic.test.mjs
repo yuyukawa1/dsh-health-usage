@@ -777,6 +777,92 @@ scenario('settings switch the timer and change the two intervals', () => {
   check('the pill turns amber at the new limit', pill().props.className.includes('dhu-pill--warn'), pill().props.className);
 });
 
+scenario('settings changes show a saved hint that fades on its own', () => {
+  const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
+  const settingsPage = h.component('settings.section', 'health-usage');
+
+  const toast = (tree) => {
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return null;
+      if (node.type === 'div' && typeof node.props?.className === 'string' && node.props.className.includes('dhu-settings-toast')) return node;
+      for (const child of node.children ?? []) {
+        const found = walk(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(tree);
+  };
+  const activeTimeouts = () => h.clock.timeouts.filter((fn) => typeof fn === 'function').length;
+  const hideHint = () => {
+    const timeouts = h.clock.timeouts;
+    for (let index = timeouts.length - 1; index >= 0; index -= 1) {
+      if (typeof timeouts[index] === 'function') {
+        const fn = timeouts[index];
+        timeouts[index] = null;
+        fn();
+        return;
+      }
+    }
+    throw new Error('no pending hint timeout');
+  };
+  const visible = (tree) => {
+    const node = toast(tree);
+    return Boolean(node) && node.props.className.includes('dhu-settings-toast--visible') && h.texts(tree).includes('settings.saved');
+  };
+  const numbers = (tree = settingsPage()) => inputsOf(tree).filter((input) => input.props.type === 'number');
+  const checkboxes = () => inputsOf(settingsPage()).filter((input) => input.props.type === 'checkbox');
+
+  const initial = settingsPage();
+  const initialToast = toast(initial);
+  check('a status live region exists before any change', initialToast?.props?.role === 'status' && initialToast?.props?.['aria-live'] === 'polite');
+  check('the saved hint is hidden initially', !visible(initial));
+
+  const numberCases = [
+    { label: 'daily limit', value: '90' },
+    { label: 'pre-limit reminder', value: '30' },
+    { label: 'token threshold', value: '200' },
+    { label: 'task warning', value: '40' },
+    { label: 'task auto-stop', value: '90' },
+  ];
+  numberCases.forEach((entry, index) => {
+    numbers()[index].props.onBlur({ target: { value: entry.value } });
+    const shown = settingsPage();
+    check(entry.label + ' change shows the saved hint', visible(shown), h.texts(shown));
+    check(entry.label + ' arms the auto-hide timer', activeTimeouts() >= 1);
+    hideHint();
+    check(entry.label + ' hint hides automatically', !visible(settingsPage()));
+  });
+
+  numbers()[1].props.onKeyDown({ key: 'Enter', preventDefault() {}, currentTarget: { value: '35' } });
+  check('pressing Enter on a number field shows the saved hint', visible(settingsPage()));
+  hideHint();
+
+  numbers()[1].props.onBlur({ target: { value: '35' } });
+  const afterSame = settingsPage();
+  check('re-entering the same value does not show the hint', !visible(afterSame));
+
+  numbers()[0].props.onBlur({ target: { value: 'abc' } });
+  const afterInvalid = settingsPage();
+  check('invalid input does not show the hint', !visible(afterInvalid));
+  check('invalid input restores the saved limit', numbers(afterInvalid)[0].props.value === '90', numbers(afterInvalid)[0].props.value);
+
+  const toggleCases = [
+    { label: 'timer switch', checked: false },
+    { label: 'token alert switch', checked: false },
+    { label: 'task watch switch', checked: false },
+    { label: 'task auto-stop switch', checked: true },
+  ];
+  toggleCases.forEach((entry, index) => {
+    checkboxes()[index].props.onChange({ target: { checked: entry.checked } });
+    const shown = settingsPage();
+    check(entry.label + ' change shows the saved hint', visible(shown), h.texts(shown));
+    check(entry.label + ' arms the auto-hide timer', activeTimeouts() >= 1);
+    hideHint();
+    check(entry.label + ' hint hides automatically', !visible(settingsPage()));
+  });
+});
+
 scenario('scrolling the settings page cannot spin a focused number field', () => {
   const h = makeHarness({ day: todayKey(), usedSec: 0, dismissed: false });
   const settingsPage = h.component('settings.section', 'health-usage');

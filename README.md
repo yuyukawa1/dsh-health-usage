@@ -1,7 +1,7 @@
 # dsh-health-usage · 健康使用提醒
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.14.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.15.0-blue.svg)](CHANGELOG.md)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-bundle-blue.svg)](https://github.com/deepseek-ai/dsh)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 
@@ -51,7 +51,7 @@ DeepSeek Harness（DSH）的 Web UI 插件：统计每天在 DSH 前台活跃的
 | `taskWarnMinutes` | `30` | 5–180，步进 5 | 单轮运行超过该时长时提醒（分钟）。 |
 | `taskStopMinutes` | `60` | 10–240，步进 5，且 ≥ 提醒时间 + 5 | 自动停止开启时生效：单轮超过该时长就停止这一轮（分钟）。 |
 
-数值输入框失焦或按回车时按上表取整并保存。滚动设置页时鼠标经过输入框不会改变数值：输入框会先退出编辑，滚轮只用于滚动页面；需要调整时可点击输入框的上下箭头、用键盘方向键，或直接输入后回车。
+数值输入框失焦或按回车时按上表取整并保存。滚动设置页时鼠标经过输入框不会改变数值：输入框会先退出编辑，滚轮只用于滚动页面；需要调整时可点击输入框的上下箭头、用键盘方向键，或直接输入后回车。设置实际生效后，页面底部会短暂弹出「已修改」提示（约 1.8 秒后自动消失）；输入相同值或无效输入回退时不提示。
 
 开关、数值、今日计时、历史和会话 token 提醒记录由 Host 保存到 `<profile>/data/dsh-health-usage/state.json`；浏览器 localStorage 只作缓存与离线兜底。换端口、重启或更换浏览器配置后，同一个 profile 的数据会恢复。
 
@@ -141,7 +141,7 @@ ELECTRON_RUN_AS_NODE=1 "<DSH 安装目录>/DeepSeek Harness.exe" test/watchdog.t
 
 ## 变更记录
 
-当前版本为 0.14.1；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 0.15.0；各版本的变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 许可证
 
