@@ -591,7 +591,7 @@ window.__ModuleLoader__.load({
           box-shadow 0.18s var(--dhu-m3-ease);
       }
       .dhu-limit:focus-within {
-        border-color: var(--dhu-m3-primary);
+        border-color: transparent;
         background: var(--dhu-m3-surface);
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--dhu-m3-primary) 24%, transparent);
       }
