@@ -875,7 +875,7 @@ scenario('numeric settings keep only the wrapper focus halo', () => {
 });
 
 scenario('history chart dates and durations use the strong label color', () => {
-  for (const selector of ['dhu-bar-value', 'dhu-bar-day', 'dhu-bar-date']) {
+  for (const selector of ['dhu-bar-value', 'dhu-bar-day', 'dhu-bar-date', 'dhu-tip-page']) {
     const start = source.indexOf('.' + selector + ' {');
     const block = source.slice(start, source.indexOf('}', start));
     check(selector + ' uses the primary label color', block.includes('color: var(--dsw-alias-label-primary);'), block);

@@ -319,7 +319,7 @@ window.__ModuleLoader__.load({
         text-align: center;
         font-size: 10.5px;
         line-height: 14px;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--dsw-alias-label-primary);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
